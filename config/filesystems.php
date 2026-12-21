@@ -30,6 +30,15 @@ return [
 
     'disks' => [
 
+        // Livewire's temporary uploads. Not in tenancy.filesystem.disks on purpose: the upload request and
+        // the following update request must see the same folder whether or not a client is identified.
+        'uploads_tmp' => [
+            'driver' => 'local',
+            'root' => storage_path('app/uploads-tmp'),
+            'throw' => false,
+            'report' => false,
+        ],
+
         'local' => [
             'driver' => 'local',
             'root' => storage_path('app/private'),

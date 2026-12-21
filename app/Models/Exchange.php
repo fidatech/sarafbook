@@ -3,46 +3,32 @@
 namespace App\Models;
 
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\MorphMany;
 
 class Exchange extends Model
 {
-    protected $fillable = [
-        'date',
-        'type',
-        'mode',
-        'account_id',
-        'from_currency_id',
-        'to_currency_id',
-        'profit_currency_id',
-        'from_amount',
-        'to_amount',
-        'rate',
-        'base_rate',
-        'usd_amount',
-        'profit',
-        'operation_type',
-        'note',
-        'linked_id',
-        'created_by'
-    ];
+    protected $guarded = [];
 
-    public function account()
+    protected $casts = ['posted_at' => 'datetime'];
+
+    public function account(): BelongsTo
     {
         return $this->belongsTo(Account::class);
     }
 
-    public function fromCurrency()
+    public function buyCurrency(): BelongsTo
     {
-        return $this->belongsTo(Currency::class, 'from_currency_id');
+        return $this->belongsTo(Currency::class, 'buy_currency_id');
     }
 
-    public function toCurrency()
+    public function sellCurrency(): BelongsTo
     {
-        return $this->belongsTo(Currency::class, 'to_currency_id');
+        return $this->belongsTo(Currency::class, 'sell_currency_id');
     }
 
-    public function profitCurrency()
+    public function transactions(): MorphMany
     {
-        return $this->belongsTo(Currency::class, 'profit_currency_id');
+        return $this->morphMany(Transaction::class, 'reference');
     }
 }

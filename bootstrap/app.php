@@ -1,70 +1,50 @@
 <?php
 
+use App\Http\Middleware\CentralOnly;
+use App\Http\Middleware\CheckSubscription;
+use App\Http\Middleware\ForceHttps;
+use App\Http\Middleware\ServerTiming;
+use App\Http\Middleware\SetLocale;
+use App\Http\Middleware\StaffCan;
+use App\Http\Middleware\TouchLastSeen;
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
 use Illuminate\Foundation\Configuration\Middleware;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Route;
-use Symfony\Component\HttpKernel\Exception\HttpException;
+use Spatie\Permission\Middleware\PermissionMiddleware;
+use Spatie\Permission\Middleware\RoleMiddleware;
 
 return Application::configure(basePath: dirname(__DIR__))
     ->withRouting(
-        web: __DIR__.'/../routes/web.php',
         commands: __DIR__.'/../routes/console.php',
         health: '/up',
+        // Control panel: /admin/* on the central domains only (CentralOnly middleware); the bare "/" and
+        // "/language" are bound to each central domain because client domains use the same paths.
         then: function () {
-            // page timings from the users' browsers: no session, no cookies, a few lines a minute at most
-            Route::get('_timing', \App\Http\Controllers\TimingController::class)->middleware('throttle:30,1');
-
-            // "/" and the public website (routes/site.php).
-            Route::middleware(['web', 'set_locale'])->group(base_path('routes/site.php'));
-
-            // The platform panel: only on the platform's own address (CENTRAL_DOMAINS).
-            Route::middleware(['web', 'central', 'set_locale'])
-                ->prefix('platform')
-                ->as('platform.')
-                ->group(base_path('routes/platform.php'));
+            Route::middleware(['web', CentralOnly::class])->group(base_path('routes/web.php'));
+            foreach (config('tenancy.central_domains') as $domain) {
+                Route::middleware(['web', 'locale'])->domain($domain)->group(base_path('routes/site.php'));
+            }
         },
     )
     ->withMiddleware(function (Middleware $middleware): void {
-        // The address selects the Sarafi before anything else runs.
-        $middleware->prepend(\App\Http\Middleware\IdentifyTenant::class);
-        // Pages the browser loads ahead of time: never-list, per-user limit, dropped after a save.
-        $middleware->append(\App\Http\Middleware\PrefetchGuard::class);
-        $middleware->append(\App\Http\Middleware\NormalizeNumericInputs::class);
-        $middleware->append(\App\Http\Middleware\CacheHeaders::class);
-
-        // Behind Nginx on the same server; set TRUSTED_PROXIES to its address if it is elsewhere.
-        $middleware->trustProxies(at: env('TRUSTED_PROXIES', '127.0.0.1'));
-
+        $middleware->prepend(ServerTiming::class);
+        $middleware->prepend(ForceHttps::class);
+        // The proxy in front (Cloudflare) says how the visitor came and from where. Its word on the host is NOT taken:
+        // the host decides which client's books are opened.
+        $middleware->trustProxies(at: '*', headers: Request::HEADER_X_FORWARDED_FOR | Request::HEADER_X_FORWARDED_PROTO | Request::HEADER_X_FORWARDED_PORT);
         $middleware->alias([
-            'role' => \Spatie\Permission\Middleware\RoleMiddleware::class,
-            'permission' => \Spatie\Permission\Middleware\PermissionMiddleware::class,
-            'role_or_permission' => \Spatie\Permission\Middleware\RoleOrPermissionMiddleware::class,
-            'set_locale' => \App\Http\Middleware\SetLocale::class,
-            'permission.feedback' => \App\Http\Middleware\CheckPermissionWithFeedback::class,
-            'tenant' => \App\Http\Middleware\EnsureTenant::class,
-            'central' => \App\Http\Middleware\EnsureCentral::class,
+            'locale' => SetLocale::class,
+            'subscription' => CheckSubscription::class,
+            'seen' => TouchLastSeen::class,
+            'role' => RoleMiddleware::class,
+            'permission' => PermissionMiddleware::class,
+            'staff' => StaffCan::class,
         ]);
-
-        $middleware->redirectGuestsTo(fn (Request $request) => $request->is('platform', 'platform/*') ? '/platform/login' : route('login'));
-        $middleware->redirectUsersTo(fn (Request $request) => $request->is('platform', 'platform/*') ? '/platform' : '/admin/dashboard');
+        $middleware->redirectGuestsTo(fn ($request) => tenancy()->initialized ? route('login') : ($request->is('reseller*') ? route('reseller.login') : route('admin.login')));
+        $middleware->redirectUsersTo(fn ($request) => tenancy()->initialized ? route('dashboard') : ($request->is('reseller*') ? route('reseller.home') : route('admin.home')));
     })
     ->withExceptions(function (Exceptions $exceptions): void {
-        // which page failed: method and path only, never the query or the form (logs can be shown in public CI output)
-        $exceptions->context(fn () => app()->runningInConsole() ? [] : [
-            'request' => request()->method().' '.request()->getHost().'/'.ltrim(request()->path(), '/'),
-            'early' => request()->prefetch() ? 'prefetch' : null,
-        ]);
-
-        $exceptions->shouldRenderJsonWhen(
-            fn (Request $request) => $request->is('api/*') || $request->expectsJson(),
-        );
-
-        // an expired form token sends the user back to the sign-in page instead of an error page
-        $exceptions->render(function (HttpException $e, Request $request) {
-            if ($e->getStatusCode() === 419) {
-                return redirect($request->is('platform', 'platform/*') ? '/platform/login' : '/login');
-            }
-        });
+        //
     })->create();

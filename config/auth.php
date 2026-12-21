@@ -1,5 +1,6 @@
 <?php
 
+use App\Models\Central\Seller;
 use App\Models\User;
 
 return [
@@ -43,10 +44,9 @@ return [
             'provider' => 'users',
         ],
 
-        // Staff of the platform itself (central database), signed in at /platform.
-        'platform' => [
+        'seller' => [
             'driver' => 'session',
-            'provider' => 'platform_users',
+            'provider' => 'sellers',
         ],
     ],
 
@@ -68,14 +68,14 @@ return [
     */
 
     'providers' => [
-        'platform_users' => [
-            'driver' => 'eloquent',
-            'model' => App\Models\Central\PlatformUser::class,
-        ],
-
         'users' => [
             'driver' => 'eloquent',
             'model' => env('AUTH_MODEL', User::class),
+        ],
+
+        'sellers' => [
+            'driver' => 'eloquent',
+            'model' => Seller::class,
         ],
 
         // 'users' => [

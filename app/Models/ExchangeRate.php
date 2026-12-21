@@ -3,29 +3,16 @@
 namespace App\Models;
 
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 class ExchangeRate extends Model
 {
-    protected $fillable = [
-        'date',
-        'from_currency_id',
-        'to_currency_id',
-        'rate',
-        'created_by',
-    ];
+    protected $guarded = [];
 
-    public function creator()
-    {
-        return $this->belongsTo(User::class, 'created_by');
-    }
+    protected $casts = ['effective_at' => 'datetime'];
 
-    public function fromCurrency()
+    public function currency(): BelongsTo
     {
-        return $this->belongsTo(Currency::class, 'from_currency_id');
-    }
-
-    public function toCurrency()
-    {
-        return $this->belongsTo(Currency::class, 'to_currency_id');
+        return $this->belongsTo(Currency::class);
     }
 }

@@ -2,23 +2,24 @@
 
 namespace Database\Seeders;
 
+use App\Models\User;
+use Illuminate\Database\Console\Seeds\WithoutModelEvents;
 use Illuminate\Database\Seeder;
 
-/**
- * Used when the application runs as a single Sarafi (TENANCY_ENABLED=false).
- * With tenancy on, the central database needs no starting data: each Sarafi is seeded
- * when it is created (php artisan tenants:create).
- */
 class DatabaseSeeder extends Seeder
 {
+    use WithoutModelEvents;
+
+    /**
+     * Seed the application's database.
+     */
     public function run(): void
     {
-        if (config('tenancy.enabled')) {
-            $this->command?->warn('Tenancy is on: nothing to seed in the central database. Create a Sarafi with: php artisan tenants:create <short-name>');
+        // User::factory(10)->create();
 
-            return;
-        }
-
-        $this->call(TenantSeeder::class);
+        User::factory()->create([
+            'name' => 'Test User',
+            'email' => 'test@example.com',
+        ]);
     }
 }

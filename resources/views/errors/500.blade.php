@@ -1,0 +1,1 @@
+@include('errors.layout', ['code' => 500, 'title' => __('Something went wrong'), 'text' => __('The problem is on our side and has been recorded. Your data is safe. Please try again.'), 'reload' => true])

@@ -1,0 +1,1 @@
+@include('errors.layout', ['code' => 419, 'title' => __('The page waited too long'), 'text' => __('For your safety the page expired. Open it again and repeat what you were doing.'), 'reload' => true])

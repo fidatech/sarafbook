@@ -1,57 +1,353 @@
-name: Deploy
+name: deploy
 
-# Installs SarafBook on the cPanel server the first time, and updates it afterwards.
-# Secrets: PROD_SSH_HOST, PROD_SSH_USER, PROD_SSH_KEY, optional PROD_SSH_PORT,
-#          DB_PASSWORD, PLATFORM_ADMIN_EMAIL, PLATFORM_ADMIN_PASSWORD
+# Puts SarafBook on the cPanel account of its domain (sarafbook.com, or the repository variable APP_DOMAIN) over SSH.
+#
+#   <domain>/admin             control panel
+#   <client>.<domain>          each client (a subdomain made through the cPanel API when the client is created)
+#
+# Start it by changing the file .github/deploy on main. Its first line is one of:
+#   check                      look at the account, change nothing
+#   deploy demo                as deploy, and fill the demo client with fresh demo data
+#   clean <domain>          back up, then remove the old website files, folders, databases, subdomains and
+#                              cron jobs of the account (mail, SSL and SSH keys stay). Refuses unless the domain
+#                              is the main domain of the account; for an addon domain only its own folder is cleaned.
+#   deploy                     install or update SarafBook
+#
+# Repository secrets (Settings > Secrets and variables > Actions):
+#   PROD_SSH_HOST, PROD_SSH_USER, PROD_SSH_KEY   required
+#   PROD_SSH_PORT, PROD_SSH_KNOWN_HOSTS             optional
+#
+# The repository is public: nothing secret is ever printed. The control panel password is written to
+# ~/atlas-admin-login.txt on the server only.
 
 on:
+  push:
+    branches: [main]
+    paths: ['.github/deploy']
   workflow_dispatch:
     inputs:
-      reset_admin:
-        description: Set the platform administrator's password again from the secrets
-        type: boolean
-        default: false
+      action:
+        description: check, clean <domain>, or deploy
+        type: string
+        default: check
 
 concurrency:
-  group: production
+  group: deploy-production
   cancel-in-progress: false
 
 permissions:
   contents: read
 
 jobs:
-  deploy:
+  server:
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 40
     env:
-      PROD_SSH_HOST: ${{ secrets.PROD_SSH_HOST }}
-      PROD_SSH_USER: ${{ secrets.PROD_SSH_USER }}
-      PROD_SSH_PORT: ${{ secrets.PROD_SSH_PORT }}
-      PROD_SSH_KEY: ${{ secrets.PROD_SSH_KEY }}
-      APP_DOMAIN: ${{ vars.APP_DOMAIN || 'sarafbook.com' }}
-      DB_PASSWORD: ${{ secrets.DB_PASSWORD }}
-      PLATFORM_ADMIN_EMAIL: ${{ secrets.PLATFORM_ADMIN_EMAIL }}
-      PLATFORM_ADMIN_PASSWORD: ${{ secrets.PLATFORM_ADMIN_PASSWORD }}
-      RESET_ADMIN: ${{ inputs.reset_admin && '1' || '0' }}
+      DOMAIN: ${{ vars.APP_DOMAIN || 'sarafbook.com' }}
+      APP_DIR: sarafbook
+      SSH_HOST: ${{ secrets.PROD_SSH_HOST }}
+      SSH_USER: ${{ secrets.PROD_SSH_USER }}
+      SSH_PORT: ${{ secrets.PROD_SSH_PORT }}
+      ADMIN_EMAIL: coderxboy@gmail.com
+      ADMIN_NAME: MASTAAN
+
     steps:
       - uses: actions/checkout@v4
 
-      - name: Set up SSH
-        shell: bash
+      - name: Open the SSH connection
+        env:
+          SSH_KEY: ${{ secrets.PROD_SSH_KEY }}
+          KNOWN_HOSTS: ${{ secrets.PROD_SSH_KNOWN_HOSTS }}
+          INPUT: ${{ github.event_name == 'workflow_dispatch' && inputs.action || '' }}
         run: |
-          set -Eeuo pipefail
-          for name in PROD_SSH_HOST PROD_SSH_USER PROD_SSH_KEY; do
-            [ -n "${!name}" ] || { echo "::error::The secret $name is not set."; exit 1; }
+          LINE="$INPUT"
+          [ -n "$LINE" ] || LINE=$(head -1 .github/deploy | tr -d '\r')
+          ACTION=$(echo "$LINE" | awk '{print $1}')
+          case "$ACTION" in
+            check|deploy) ;;
+            clean) [ "$(echo "$LINE" | awk '{print $2}')" = "$DOMAIN" ] || { echo "::error::To clean, the line must be exactly: clean $DOMAIN"; exit 1; } ;;
+            *) echo "::error::The first line of .github/deploy must be check, clean $DOMAIN or deploy."; exit 1 ;;
+          esac
+          echo "ACTION=$ACTION" >> "$GITHUB_ENV"
+          # "deploy demo": also fill the demo client with demo data again
+          echo "$LINE" | grep -qw demo && echo "DEMO=1" >> "$GITHUB_ENV" || echo "DEMO=0" >> "$GITHUB_ENV"
+          echo "Action: $ACTION" | tee report.txt
+          for name in SSH_HOST SSH_USER SSH_KEY; do
+            if [ -z "${!name}" ]; then
+              echo "::error::The secret PROD_${name} is not set. Add PROD_SSH_HOST, PROD_SSH_USER and PROD_SSH_KEY in the repository settings."
+              exit 1
+            fi
           done
-          bash scripts/deploy/ssh-setup.sh
+          mkdir -p ~/.ssh && chmod 700 ~/.ssh
+          printf '%s\n' "$SSH_KEY" | tr -d '\r' > ~/.ssh/deploy && chmod 600 ~/.ssh/deploy
+          PORT="${SSH_PORT:-22}"
+          if [ -n "$KNOWN_HOSTS" ]; then printf '%s\n' "$KNOWN_HOSTS" > ~/.ssh/known_hosts; else ssh-keyscan -p "$PORT" -H "$SSH_HOST" >> ~/.ssh/known_hosts 2>/dev/null || true; fi
+          printf 'Host server\n  HostName %s\n  User %s\n  Port %s\n  IdentityFile ~/.ssh/deploy\n  IdentitiesOnly yes\n  BatchMode yes\n  ConnectTimeout 20\n  ServerAliveInterval 30\n' "$SSH_HOST" "$SSH_USER" "$PORT" > ~/.ssh/config
+          if ! ssh server 'echo "Connected as $(whoami)"' | tee -a report.txt; then
+            echo "::error::No SSH connection on port $PORT. Check SSH access for the account and that the public key is in ~/.ssh/authorized_keys."
+            exit 1
+          fi
 
-      - name: Install or update on the server
-        shell: bash
+      - name: Look at the account
+        id: look
         run: |
-          set -Eeuo pipefail
-          {
-            for name in APP_DOMAIN DB_PASSWORD PLATFORM_ADMIN_EMAIL PLATFORM_ADMIN_PASSWORD RESET_ADMIN; do
-              printf 'export %s=%q\n' "$name" "${!name}"
+          ssh server "DOMAIN='$DOMAIN' APP_DIR='$APP_DIR' bash -s" <<'SH' > look.txt
+          # PHP 8.3+ that has bcmath and pdo_mysql (the plain php may lack them)
+          PHP=''
+          for c in php /opt/cpanel/ea-php85/root/usr/bin/php /opt/cpanel/ea-php84/root/usr/bin/php /opt/cpanel/ea-php83/root/usr/bin/php \
+                   /opt/alt/php85/usr/bin/php /opt/alt/php84/usr/bin/php /opt/alt/php83/usr/bin/php /usr/local/bin/php; do
+            if "$c" -r 'exit(PHP_VERSION_ID >= 80300 && extension_loaded("bcmath") && extension_loaded("pdo_mysql") && extension_loaded("mbstring") ? 0 : 1);' 2>/dev/null; then PHP=$(command -v "$c" || echo "$c"); break; fi
+          done
+          J() { "${PHP:-php}" -r "$1" 2>/dev/null; }
+          domains=$(uapi --output=json DomainInfo list_domains 2>/dev/null)
+          main=$(echo "$domains" | J '$d = json_decode(stream_get_contents(STDIN), true)["result"]["data"] ?? []; echo $d["main_domain"] ?? "";')
+          docroot=$(uapi --output=json DomainInfo single_domain_data domain="$DOMAIN" 2>/dev/null | J '$j = json_decode(stream_get_contents(STDIN), true); echo $j["result"]["data"]["documentroot"] ?? "";')
+          echo "User          : $(whoami) (home $HOME)"
+          echo "cPanel        : $(command -v uapi >/dev/null && echo yes || echo NO)"
+          echo "Main domain   : ${main:-?}"
+          echo "Other domains : $(echo "$domains" | J '$d = json_decode(stream_get_contents(STDIN), true)["result"]["data"] ?? []; echo "addon=[".implode(" ", $d["addon_domains"] ?? [])."] sub=[".implode(" ", $d["sub_domains"] ?? [])."] parked=[".implode(" ", $d["parked_domains"] ?? [])."]";')"
+          echo "$DOMAIN folder: ${docroot:-not on this account}"
+          echo "PHP (plain)   : $(php -r 'echo PHP_VERSION;' 2>/dev/null) modules: $(php -m 2>/dev/null | grep -Eix 'bcmath|intl|pdo_mysql|mbstring|gd|zip|xmlwriter|xmlreader' | tr '\n' ' ')"
+          echo "PHP (used)    : ${PHP:-NONE WITH bcmath} $( [ -n "$PHP" ] && "$PHP" -r 'echo PHP_VERSION;')"
+          echo "PHP installed : $(ls -d /opt/cpanel/ea-php*/ /opt/alt/php[0-9]*/ 2>/dev/null | xargs -r -n1 basename | tr '\n' ' ')"
+          echo "Databases     : $(uapi --output=json Mysql list_databases 2>/dev/null | J '$d = json_decode(stream_get_contents(STDIN), true)["result"]["data"] ?? []; foreach ($d as $x) echo $x["database"]." (".round(($x["disk_usage"] ?? 0)/1048576, 1)."MB) ";')"
+          echo "DB users      : $(uapi --output=json Mysql list_users 2>/dev/null | J '$d = json_decode(stream_get_contents(STDIN), true)["result"]["data"] ?? []; foreach ($d as $x) echo $x["user"]." ";')"
+          echo "Home folders  : $(ls -A "$HOME" | tr '\n' ' ' | cut -c1-600)"
+          echo "public_html   : $(ls -A "$HOME/public_html" 2>/dev/null | tr '\n' ' ' | cut -c1-600) ($(du -sh "$HOME/public_html" 2>/dev/null | cut -f1))"
+          echo "Cron jobs     : $(crontab -l 2>/dev/null | grep -vc '^\s*\(#\|$\)' || echo 0)"
+          echo "Mail accounts : $(uapi --output=json Email list_pops 2>/dev/null | J '$d = json_decode(stream_get_contents(STDIN), true)["result"]["data"] ?? []; echo count($d);')"
+          echo "Disk free     : $(df -h "$HOME" 2>/dev/null | awk 'NR==2 {print $4}')"
+          echo "Atlas folder  : $HOME/$APP_DIR $( [ -f "$HOME/$APP_DIR/artisan" ] && echo '(installed)' || echo '(not installed)')"
+          echo "DNS of domain : $(dig +short A "$DOMAIN" @1.1.1.1 2>/dev/null | tr '\n' ' ') / server $(curl -s --max-time 8 https://api.ipify.org 2>/dev/null)"
+          echo "Name servers  : $(dig +short NS "$DOMAIN" @1.1.1.1 2>/dev/null | tr '\n' ' ')"
+          echo "@php=$PHP"
+          echo "@version=$( [ -n "$PHP" ] && "$PHP" -r 'echo PHP_MAJOR_VERSION.".".PHP_MINOR_VERSION;')"
+          echo "@main=$main"
+          echo "@docroot=$docroot"
+          SH
+          grep -v '^@' look.txt | tee -a report.txt
+          v() { sed -n "s/^@$1=//p" look.txt; }
+          echo "php=$(v version)" >> "$GITHUB_OUTPUT"
+          echo "REMOTE_PHP=$(v php)" >> "$GITHUB_ENV"
+          echo "MAIN_DOMAIN=$(v main)" >> "$GITHUB_ENV"
+          echo "DOCROOT=$(v docroot)" >> "$GITHUB_ENV"
+          if [ -z "$(v docroot)" ]; then echo "::error::$DOMAIN is not on this cPanel account."; exit 1; fi
+          if [ "$ACTION" != check ] && [ -z "$(v php)" ]; then echo "::error::No PHP 8.3+ with bcmath on the server. Choose one in cPanel (MultiPHP / Select PHP Version)."; exit 1; fi
+
+      - name: Clean the account (backup first)
+        if: env.ACTION == 'clean'
+        run: |
+          ssh server "DOMAIN='$DOMAIN' MAIN='$MAIN_DOMAIN' DOCROOT='$DOCROOT' PHP='$REMOTE_PHP' bash -s" <<'SH' | tee -a report.txt
+          set -e
+          stamp=$(date +%Y%m%d-%H%M%S)
+          bk="$HOME/backup-before-atlas-$stamp"
+          mkdir -p "$bk" && chmod 700 "$bk"
+          J() { "$PHP" -r "$1"; }
+          panel() { uapi --output=json "$@" | J '$r = json_decode(stream_get_contents(STDIN), true)["result"] ?? []; if ((int) ($r["status"] ?? 0) !== 1) { fwrite(STDERR, implode(" ", (array) ($r["errors"] ?? ["no answer"]))."\n"); exit(1); }'; }
+          # what is never touched: system folders of cPanel, mail, certificates, logs, keys and earlier backups
+          keep='^(\..*|etc|mail|logs|ssl|tmp|public_ftp|public_html|access-logs|www|perl5|backup-before-atlas-.*|cpbackup-exclude.conf)$'
+
+          if [ "$MAIN" = "$DOMAIN" ]; then
+            echo "$DOMAIN is the main domain: cleaning the whole account."
+            # 1. databases: dumped with a temporary user, then removed
+            dbs=$(uapi --output=json Mysql list_databases | J '$d = json_decode(stream_get_contents(STDIN), true)["result"]["data"] ?? []; foreach ($d as $x) echo $x["database"], "\n";')
+            if [ -n "$dbs" ]; then
+              me=$(whoami); bku="${me}_bk$(date +%s | tail -c 5)"; pw="Bk$(head -c 18 /dev/urandom | od -An -tx1 | tr -d ' \n')9"
+              panel Mysql create_user name="$bku" password="$pw"
+              for db in $dbs; do
+                panel Mysql set_privileges_on_database user="$bku" database="$db" privileges='ALL PRIVILEGES'
+                MYSQL_PWD="$pw" mysqldump -u "$bku" --single-transaction --routines --triggers "$db" | gzip > "$bk/$db.sql.gz"
+                echo "Backed up database $db ($(du -h "$bk/$db.sql.gz" | cut -f1))"
+              done
+              panel Mysql delete_user name="$bku"
+              for db in $dbs; do panel Mysql delete_database name="$db"; echo "Removed database $db"; done
+            fi
+            for u in $(uapi --output=json Mysql list_users | J '$d = json_decode(stream_get_contents(STDIN), true)["result"]["data"] ?? []; foreach ($d as $x) echo $x["user"], "\n";'); do
+              panel Mysql delete_user name="$u" && echo "Removed database user $u"
             done
-            cat scripts/deploy/cpanel-install.sh
-          } | ssh production 'bash -s'
+            # 2. subdomains and addon domains (their folders are backed up with the files below)
+            for sub in $(uapi --output=json DomainInfo list_domains | J '$d = json_decode(stream_get_contents(STDIN), true)["result"]["data"] ?? []; foreach ($d["sub_domains"] ?? [] as $s) echo $s, "\n";'); do
+              cpapi2 --output=json SubDomain delsubdomain domain="$sub" >/dev/null 2>&1 && echo "Removed subdomain $sub" || echo "Could not remove subdomain $sub"
+            done
+            for addon in $(uapi --output=json DomainInfo list_domains | J '$d = json_decode(stream_get_contents(STDIN), true)["result"]["data"] ?? []; foreach ($d["addon_domains"] ?? [] as $s) echo $s, "\n";'); do
+              echo "Addon domain left in place (remove it in cPanel if you want): $addon"
+            done
+            # 3. cron jobs
+            crontab -l > "$bk/crontab.txt" 2>/dev/null || true
+            crontab -r 2>/dev/null || true; echo "Removed cron jobs (copy in the backup)"
+            # 4. files: public_html content and every other folder of the user
+            items=$(cd "$HOME" && ls -A | grep -Ev "$keep" || true)
+            ( cd "$HOME" && tar czf "$bk/files.tgz" public_html $items 2>/dev/null ) || true
+            echo "Backed up files ($(du -h "$bk/files.tgz" | cut -f1))"
+            find "$HOME/public_html" -mindepth 1 -maxdepth 1 ! -name .well-known ! -name cgi-bin -exec rm -rf {} +
+            for it in $items; do rm -rf "${HOME:?}/$it"; echo "Removed $it"; done
+          else
+            echo "$DOMAIN is not the main domain ($MAIN): only its own folder is cleaned."
+            case "$DOCROOT" in "$HOME"/?*) ;; *) echo "Unexpected folder $DOCROOT"; exit 1 ;; esac
+            tar czf "$bk/files.tgz" -C "$(dirname "$DOCROOT")" "$(basename "$DOCROOT")"
+            find "$DOCROOT" -mindepth 1 -maxdepth 1 ! -name .well-known ! -name cgi-bin -exec rm -rf {} +
+          fi
+          echo "Backup: $bk ($(du -sh "$bk" | cut -f1)). The account is clean."
+          SH
+
+      - uses: shivammathur/setup-php@v2
+        if: env.ACTION == 'deploy'
+        with:
+          php-version: ${{ steps.look.outputs.php }}
+          extensions: mbstring, bcmath, intl, pdo_mysql, zip, dom, gd, xmlwriter, xmlreader
+          coverage: none
+
+      - uses: actions/setup-node@v4
+        if: env.ACTION == 'deploy'
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Build
+        if: env.ACTION == 'deploy'
+        run: |
+          composer install --no-dev --no-interaction --prefer-dist --no-progress --optimize-autoloader
+          # mPDF ships 90 MB of fonts and OpenSpout its tests: keep only what the app uses (Vazirmatn is in resources/fonts)
+          find vendor/mpdf/mpdf/ttfonts -type f ! -name 'DejaVuSans*' -delete
+          rm -rf vendor/openspout/openspout/tests vendor/openspout/openspout/docs
+          npm ci && npm run build
+          rm -rf node_modules
+
+      - name: Send the files
+        if: env.ACTION == 'deploy'
+        run: |
+          tar czf /tmp/release.tgz --exclude=./.git --exclude=./.github --exclude=./.env --exclude=./tests --exclude=./phpunit.xml \
+            --exclude=./storage --exclude='./bootstrap/cache/*.php' --exclude=./public/storage .
+          ls -lh /tmp/release.tgz | awk '{print "Packed: " $5}' | tee -a report.txt
+          ssh server 'cat > "$HOME/atlas-release.tgz"' < /tmp/release.tgz
+          ssh server "PHP='$REMOTE_PHP' APP_DIR='$APP_DIR' bash -s" <<'SH'
+          set -e
+          app="$HOME/$APP_DIR"; new="$app.new"; old="$app.old"
+          # Remove a folder even while a running request or the scheduler is still writing a file into it: try a few
+          # times, and if something is still left, move it out of the way so the release is never stopped by it.
+          gone() { for i in 1 2 3 4 5; do rm -rf "$1" 2>/dev/null && return 0; sleep 2; done; [ -e "$1" ] && mv "$1" "$1.left-$(date +%s)" 2>/dev/null; return 0; }
+          for left in "$app".old.left-* "$app".new.left-*; do [ -e "$left" ] && rm -rf "$left" 2>/dev/null || true; done
+          gone "$new"; gone "$old"; mkdir -p "$new"
+          tar xzf "$HOME/atlas-release.tgz" -C "$new"; rm -f "$HOME/atlas-release.tgz"
+          if [ -d "$app" ]; then
+            if [ -f "$app/.env" ] && [ -d "$app/vendor" ]; then (cd "$app" && "$PHP" artisan down --retry=30) || true; fi
+            for keep in .env storage public/storage public/.well-known public/.user.ini; do
+              if [ -e "$app/$keep" ] || [ -L "$app/$keep" ]; then rm -rf "$new/$keep"; mv "$app/$keep" "$new/$keep"; fi
+            done
+            mv "$app" "$old"
+          fi
+          mv "$new" "$app"; gone "$old"
+          echo "Files in place."
+          SH
+
+      - name: First time setup, website folder
+        if: env.ACTION == 'deploy'
+        run: |
+          ssh server "PHP='$REMOTE_PHP' APP_DIR='$APP_DIR' DOMAIN='$DOMAIN' MAIN='$MAIN_DOMAIN' DOCROOT='$DOCROOT' bash -s" <<'SH' | tee -a report.txt
+          set -e
+          app="$HOME/$APP_DIR"; cd "$app"
+          panel() {
+            uapi --output=json "$@" | "$PHP" -r '$r = json_decode(stream_get_contents(STDIN), true)["result"] ?? []; if ((int) ($r["status"] ?? 0) !== 1) { fwrite(STDERR, implode(" ", (array) ($r["errors"] ?? ["no answer"]))."\n"); exit(1); } echo is_array($r["data"] ?? null) ? ($r["data"]["token"] ?? "") : "";'
+          }
+          db() { panel Mysql create_database name="$1" 2>/tmp/p.err || grep -qi exist /tmp/p.err || { cat /tmp/p.err; exit 1; }; panel Mysql set_privileges_on_database user="$2" database="$1" privileges='ALL PRIVILEGES'; }
+          if [ ! -f .env ]; then
+            me=$(whoami); user="${me}_atlas"; pw=$("$PHP" -r 'echo "At".bin2hex(random_bytes(14))."x7";')
+            panel Mysql create_user name="$user" password="$pw" 2>/dev/null || panel Mysql set_password user="$user" password="$pw"
+            db "${me}_atlas" "$user"
+            db "${me}_staging" "$user"
+            panel Tokens revoke name=atlas >/dev/null 2>&1 || true
+            token=$(panel Tokens create_full_access name=atlas)
+            [ -n "$token" ] || { echo "cPanel gave no API token"; exit 1; }
+            umask 077
+            sed -e "s|^DB_DATABASE=.*|DB_DATABASE=${me}_atlas|" -e "s|^DB_USERNAME=.*|DB_USERNAME=$user|" -e "s|^DB_PASSWORD=.*|DB_PASSWORD=$pw|" \
+                -e "s|^TENANT_DB_PREFIX=.*|TENANT_DB_PREFIX=${me}_c_|" -e "s|^LEGACY_STAGING_DB=.*|LEGACY_STAGING_DB=${me}_staging|" \
+                -e "s|^CPANEL_USER=.*|CPANEL_USER=$me|" -e "s|^CPANEL_TOKEN=.*|CPANEL_TOKEN=$token|" -e "s|^CPANEL_DOCROOT=.*|CPANEL_DOCROOT=$APP_DIR/public|" \
+                .env.production.example > .env
+            echo "Made: database ${me}_atlas, staging ${me}_staging, user $user, API token, .env"
+          fi
+          # upload and time limits for old-system SQL files (tens of MB)
+          [ -f public/.user.ini ] || printf 'upload_max_filesize = 256M\npost_max_size = 260M\nmax_execution_time = 600\nmax_input_time = 600\nmemory_limit = 1024M\n' > public/.user.ini
+          # the website folder of the domain shows the app's public folder
+          if [ "$(readlink -f "$DOCROOT")" != "$(readlink -f "$app/public")" ]; then
+            if [ -d "$DOCROOT" ] && [ ! -L "$DOCROOT" ] && [ -n "$(ls -A "$DOCROOT" | grep -vxE '\.well-known|cgi-bin|\.htaccess|\.user\.ini|php\.ini')" ]; then
+              echo "::error::$DOCROOT still holds a website. Run clean $DOMAIN first."; exit 1
+            fi
+            case "$DOCROOT" in "$HOME"/?*) ;; *) echo "Unexpected folder $DOCROOT"; exit 1 ;; esac
+            [ -d "$DOCROOT/.well-known" ] && [ ! -e "$app/public/.well-known" ] && cp -a "$DOCROOT/.well-known" "$app/public/"
+            rm -rf "$DOCROOT"; ln -s "$app/public" "$DOCROOT"
+            echo "$DOCROOT now shows $app/public"
+          fi
+          # same PHP for the website as for the command line
+          case "$PHP" in /opt/cpanel/ea-php*)
+            v=$(echo "$PHP" | sed 's|/opt/cpanel/\(ea-php[0-9]*\)/.*|\1|')
+            panel LangPHP php_set_vhost_versions version="$v" vhost="$DOMAIN" >/dev/null 2>&1 || echo "Set PHP $v for $DOMAIN in MultiPHP Manager."
+          ;; esac
+          SH
+
+      - name: Migrate, control panel user, demo client, cron
+        if: env.ACTION == 'deploy'
+        run: |
+          ssh server "PHP='$REMOTE_PHP' APP_DIR='$APP_DIR' DOMAIN='$DOMAIN' ADMIN_EMAIL='$ADMIN_EMAIL' ADMIN_NAME='$ADMIN_NAME' SHA='$GITHUB_SHA' DEMO='$DEMO' bash -s" <<'SH' | tee -a report.txt
+          set -e
+          cd "$HOME/$APP_DIR"
+          mkdir -p storage/app/private storage/app/public storage/framework/cache/data storage/framework/sessions storage/framework/views storage/logs bootstrap/cache
+          chmod -R u+rwX storage bootstrap/cache
+          "$PHP" artisan config:clear
+          grep -q '^APP_KEY=$' .env && "$PHP" artisan key:generate --force
+          "$PHP" artisan migrate --force
+          "$PHP" artisan tenants:migrate
+          login="$HOME/atlas-admin-login.txt"
+          if [ ! -f "$login" ]; then
+            pw=$("$PHP" -r 'echo substr(str_replace(["+","/","="], "", base64_encode(random_bytes(18))), 0, 16);')
+            "$PHP" artisan atlas:admin "$ADMIN_EMAIL" --name="$ADMIN_NAME" --password="$pw"
+            "$PHP" artisan atlas:client demo "Demo Sarafi" --domain="demo.$DOMAIN" --owner-name="$ADMIN_NAME" --owner-email="$ADMIN_EMAIL" --owner-password="$pw" --trial=3650
+            umask 077
+            printf 'SarafBook\nControl panel: https://%s/admin\nDemo client:   https://demo.%s\nEmail:    %s\nPassword: %s\n' "$DOMAIN" "$DOMAIN" "$ADMIN_EMAIL" "$pw" > "$login"
+            echo "Control panel user and demo client made; login saved in ~/atlas-admin-login.txt"
+          fi
+          [ -e public/storage ] || "$PHP" artisan storage:link || true
+          if [ "$DEMO" = "1" ]; then "$PHP" artisan atlas:demo demo --fresh 2>&1 | tail -3; fi
+          # Livewire's script as a plain file: the web server sends it (compressed, cached) without starting PHP
+          "$PHP" artisan livewire:publish --assets >/dev/null 2>&1 || true
+          "$PHP" artisan config:cache
+          "$PHP" artisan route:cache
+          "$PHP" artisan view:cache
+          "$PHP" artisan event:cache >/dev/null 2>&1 || true
+          "$PHP" artisan atlas:bench demo 2>/dev/null | grep '^Bench' || true
+          line="* * * * * cd $HOME/$APP_DIR && $PHP artisan schedule:run >> /dev/null 2>&1"
+          { crontab -l 2>/dev/null | grep -vF "cd $HOME/$APP_DIR && " || true; echo "$line"; } | crontab -
+          "$PHP" artisan up
+          echo "Deployed $("$PHP" artisan --version), commit $SHA"
+          SH
+
+      - name: Does it answer?
+        if: env.ACTION == 'deploy'
+        run: |
+          sleep 3
+          ssh server 'uapi --output=json SSL start_autossl_check >/dev/null 2>&1' || true
+          for url in "http://demo.$DOMAIN/login" "http://$DOMAIN/"; do
+            echo "HTTPS only: $url → $(curl -s -o /dev/null -w '%{http_code} to %{redirect_url}' --max-time 25 "$url" || echo fail)" | tee -a report.txt
+          done
+          echo "HTTPS header: $(curl -s -o /dev/null -D - --max-time 25 "https://demo.$DOMAIN/login" | grep -i '^strict-transport-security' | tr -d '\r' || echo missing)" | tee -a report.txt
+          for url in "https://$DOMAIN/admin/login" "http://$DOMAIN/admin/login" "https://demo.$DOMAIN/login" "http://demo.$DOMAIN/login"; do
+            echo "$url → $(curl -s -o /tmp/a.html -w '%{http_code}' -L --max-time 25 "$url" || echo fail) $(grep -o '<title>[^<]*' /tmp/a.html 2>/dev/null | head -1)" | tee -a report.txt
+          done
+          # how long the server itself works on a page (asked from the server, so the line to it does not count), and from here
+          ssh server "for i in 1 2 3; do curl -s -o /dev/null -D /tmp/h.txt -w 'Speed (on the server): first byte %{time_starttransfer}s, whole page %{time_total}s, %{size_download} bytes' --max-time 25 'https://demo.$DOMAIN/login'; echo \" | \$(grep -i '^server-timing' /tmp/h.txt | tr -d '\r' | cut -c1-160)\"; done" | tee -a report.txt || true
+          for i in 1 2; do curl -s -o /dev/null -D /tmp/h.txt -w 'Speed (from GitHub): connect %{time_connect}s, TLS %{time_appconnect}s, first byte %{time_starttransfer}s, whole page %{time_total}s' --compressed --max-time 25 "https://demo.$DOMAIN/login"; echo " | $(grep -iE '^(cf-cache-status|content-encoding|server):' /tmp/h.txt | tr -d '\r' | tr '\n' ' ')"; done | tee -a report.txt || true
+          curl -s -o /dev/null -w 'Speed (Livewire script): %{http_code} %{size_download} bytes, first byte %{time_starttransfer}s' --compressed --max-time 25 "https://demo.$DOMAIN$(curl -s --max-time 25 "https://demo.$DOMAIN/login" | grep -o '/[a-z0-9/_-]*livewire[a-z.]*\.js[^"]*' | head -1)" | tee -a report.txt || true
+          echo | tee -a report.txt
+          ssh server "cd ~/$APP_DIR && grep -h 'production.ERROR' storage/logs/*.log 2>/dev/null | tail -2 | cut -c1-300" | sed 's/^/Log: /' | tee -a report.txt || true
+
+      - name: Switch on again if something failed
+        if: failure() && env.ACTION == 'deploy'
+        run: ssh server "cd ~/$APP_DIR && [ -f artisan ] && [ -d vendor ] && [ -f .env ] && '$REMOTE_PHP' artisan up || true"
+
+      - name: Report
+        if: always()
+        run: |
+          [ -f report.txt ] || exit 0
+          { echo "### SarafBook on $DOMAIN"; echo '```'; cat report.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+          msg=$(sed 's/%/%25/g' report.txt | awk '{printf "%s%%0A", $0}')
+          echo "::notice title=Report::$msg"
+          rm -f ~/.ssh/deploy

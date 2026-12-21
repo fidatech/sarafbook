@@ -1,0 +1,50 @@
+name: release
+
+# Builds SarafBook (composer --no-dev and the CSS/JS) and publishes it as a GitHub release with atlas.tgz.
+# deploy/cpanel-install.sh on the server downloads the latest one. Runs on every push to main.
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.4'
+          extensions: mbstring, bcmath, intl, pdo_mysql, zip, dom, gd, xmlwriter, xmlreader
+          coverage: none
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - name: Build
+        run: |
+          composer install --no-dev --no-interaction --prefer-dist --no-progress --optimize-autoloader
+          # mPDF ships 90 MB of fonts and OpenSpout its tests: keep only what the app uses (Vazirmatn is in resources/fonts)
+          find vendor/mpdf/mpdf/ttfonts -type f ! -name 'DejaVuSans*' -delete
+          rm -rf vendor/openspout/openspout/tests vendor/openspout/openspout/docs
+          npm ci && npm run build && rm -rf node_modules
+          echo "${GITHUB_SHA::7} $(date -u +%F)" > RELEASE
+          tar czf /tmp/atlas.tgz --exclude=./.git --exclude=./.github --exclude=./.env --exclude=./tests --exclude=./phpunit.xml \
+            --exclude=./storage --exclude='./bootstrap/cache/*.php' --exclude=./public/storage .
+          ls -lh /tmp/atlas.tgz
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          tag="build-$(date -u +%Y%m%d-%H%M%S)-${GITHUB_SHA::7}"
+          gh release create "$tag" /tmp/atlas.tgz --target "$GITHUB_SHA" --title "SarafBook $tag" --notes "Built from ${GITHUB_SHA}. Install: bash deploy/cpanel-install.sh <domain>" --latest
+          # keep the last 10 builds
+          gh release list --limit 100 --json tagName --jq '.[].tagName' | grep '^build-' | tail -n +11 | xargs -r -n1 gh release delete --cleanup-tag --yes

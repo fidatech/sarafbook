@@ -1,121 +1,205 @@
-@extends('layouts.site')
-@section('title', __('SarafBook: accounts, exchange and hawala for Sarafis'))
-@section('description', __('SarafBook keeps the books of a Sarafi: customer accounts in every currency, the daily journal, currency exchange, hawala and reports, in Dari, Pashto and English.'))
+@php $wa = config('atlas.support_whatsapp'); $trial = (int) config('atlas.trial_days'); @endphp
+<x-site-layout>
+    {{-- Hero --}}
+    <section class="relative overflow-hidden bg-gradient-to-b from-[#EAF2F4] to-white">
+        <svg class="absolute inset-0 w-full h-full opacity-[.35]" aria-hidden="true"><defs><pattern id="hg" width="32" height="32" patternUnits="userSpaceOnUse"><path d="M0 16h32M16 0v32" stroke="#CADCE1" stroke-width="1"/></pattern></defs><rect width="100%" height="100%" fill="url(#hg)"/></svg>
+        <div class="relative max-w-[1180px] mx-auto px-4 lg:px-6 pt-12 lg:pt-20 pb-14 lg:pb-24 grid lg:grid-cols-[1.1fr_.9fr] gap-10 lg:gap-14 items-center">
+            <div>
+                <span class="chip h-8 px-3 bg-accent-soft text-accent-ink text-[13px]">{{ __('For sarafis and exchange offices') }}</span>
+                <h1 class="mt-4 font-extrabold text-[34px] sm:text-[44px] lg:text-[52px] leading-[1.15] text-ink">
+                    {{ __('Your sarafi\'s accounts,') }} <span class="text-brand">{{ __('exact to the last afghani') }}</span>
+                </h1>
+                <p class="mt-5 text-[17px] lg:text-[18px] text-muted max-w-[560px] leading-relaxed">
+                    {{ __('Credit and debit, currency exchange with profit, hawala, expenses and every customer statement. On the phone and the computer, in Dari, Pashto and English, even on slow internet.') }}
+                </p>
+                <div class="mt-7 flex flex-wrap gap-3">
+                    <a href="{{ url('/register') }}" class="btn-brand h-13 px-6 text-[16px]">{{ __('Start your :n-day free trial', ['n' => $trial]) }}</a>
+                    <a href="https://wa.me/{{ $wa }}" class="btn-ghost h-13 px-5 text-[16px]">{!! icon('whatsapp') !!} {{ __('Ask on WhatsApp') }}</a>
+                </div>
+                <p class="mt-3 text-[13px] text-muted">{{ __('No card needed. Your own system in one minute.') }}</p>
+            </div>
 
-@php
-    $base = config('tenancy.base_domain');
-    $whatsapp = config('site.whatsapp') ? 'https://wa.me/'.config('site.whatsapp') : null;
-    $features = [
-        ['users', __('Customer accounts'), __('Every customer, Saraf and bank has an account with a balance in each currency and a statement you can print or send.')],
-        ['book', __('Daily journal'), __('Record what comes in and what goes out during the day and see the cash of each currency at any moment.')],
-        ['coins', __('Currency exchange'), __('Buy and sell currency at the rate of the day. The profit or loss of every deal is recorded by itself.')],
-        ['paper-plane', __('Hawala'), __('Outgoing and incoming remittances with commission, a receipt for the customer and a record of who was paid.')],
-        ['chart-column', __('Reports'), __('Balances, debtors and creditors, profit and loss and currency reports, as PDF or Excel.')],
-        ['user-shield', __('Users and permissions'), __('Each employee signs in with his own name and sees only what you allow. Every change is kept in the audit log.')],
-    ];
-    $reasons = [
-        ['database', __('Your own database'), __('The books of each Sarafi are kept in a separate database. No other Sarafi can see them.')],
-        ['language', __('Dari, Pashto and English'), __('Every page and every receipt in the language you choose, written right to left where it should be.')],
-        ['mobile-screen', __('Works on the phone'), __('Open the same system on a computer, a tablet or a phone. Nothing to install.')],
-        ['shield-halved', __('Backed up every night'), __('A copy of your books is made every night, and you can always read and export them.')],
-    ];
-    $jsonLd = json_encode(['@context' => 'https://schema.org', '@type' => 'SoftwareApplication', 'name' => config('app.name'), 'applicationCategory' => 'BusinessApplication', 'operatingSystem' => 'Web', 'url' => url('/'), 'description' => __('SarafBook keeps the books of a Sarafi: customer accounts in every currency, the daily journal, currency exchange, hawala and reports, in Dari, Pashto and English.'), 'publisher' => ['@type' => 'Organization', 'name' => config('site.company'), 'url' => config('site.company_url')]], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_HEX_TAG);
-@endphp
-
-@push('head')
-<script type="application/ld+json">{!! $jsonLd !!}</script>
-@endpush
-
-@section('content')
-<section class="rh-hero" aria-labelledby="hero-title">
-    <div class="rh-hero-main sb-hero-main">
-        <div class="rh-hero-text">
-            <span class="rh-hero-kicker"><x-icon name="building-columns" /> {{ __('For Sarafis and hawala offices') }}</span>
-            <h1 id="hero-title">{{ __('The books of your Sarafi,') }} <span>{{ __('fast and in order.') }}</span></h1>
-            <p>{{ __('Customer accounts, the daily journal, currency exchange, hawala and reports in one system, in Dari, Pashto and English.') }}</p>
-            <div class="rh-hero-chips">
-                @if ($whatsapp)<a href="{{ $whatsapp }}" target="_blank" rel="noopener"><x-icon name="comment-dots" /> {{ __('Ask for a demonstration') }}</a>@endif
-                <a href="#features">{{ __('See what it does') }}</a>
+            {{-- Phone mock-up, drawn in HTML (no images to download) --}}
+            <div class="relative mx-auto w-full max-w-[340px]" aria-hidden="true">
+                <div class="absolute -inset-6 bg-brand/10 blur-3xl rounded-full"></div>
+                <div class="relative rounded-[40px] bg-ink p-3 shadow-[0_30px_60px_rgba(14,74,92,.30)]">
+                    <div class="rounded-[30px] bg-page overflow-hidden">
+                        <div class="px-4 pt-5 pb-3 flex items-center justify-between">
+                            <span class="w-8 h-8 rounded-xl bg-brand text-white font-extrabold flex items-center justify-center text-[13px]">ک</span>
+                            <span class="font-extrabold text-[14px]">{{ __('Home') }}</span>
+                            <span class="w-8 h-8 rounded-xl bg-white border border-line flex items-center justify-center relative">{!! icon('bell', 'w-4 h-4') !!}<span class="absolute -top-1 -end-1 w-4 h-4 rounded-full bg-debit text-white text-[9px] font-bold flex items-center justify-center">3</span></span>
+                        </div>
+                        <div class="mx-3 rounded-[20px] bg-brand text-white p-4">
+                            <div class="text-[11px] text-white/70">{{ __('Cash in hand') }}</div>
+                            <div class="grid grid-cols-2 gap-2 mt-2">
+                                <div class="rounded-xl bg-white/10 p-2.5"><div class="text-[10px] text-white/70">{{ __('Dollar') }}</div><div class="num font-extrabold text-[17px]">48,250 <span class="text-accent text-[10px]">USD</span></div></div>
+                                <div class="rounded-xl bg-white/10 p-2.5"><div class="text-[10px] text-white/70">{{ __('Afghani') }}</div><div class="num font-extrabold text-[17px]">1,320,500 <span class="text-accent text-[10px]">AFN</span></div></div>
+                            </div>
+                        </div>
+                        <div class="grid grid-cols-4 gap-1.5 mx-3 mt-3">
+                            @foreach ([['up', 'credit', __('Credit')], ['down', 'debit', __('Debit')], ['exchange', 'brand', __('Exchange')], ['send', 'accent', __('Hawala')]] as [$i, $tone, $l])
+                                <div class="rounded-xl bg-white border border-line py-2 flex flex-col items-center gap-1"><x-tone-icon :icon="$i" :tone="$tone" size="w-7 h-7" /><span class="text-[10px] font-bold">{{ $l }}</span></div>
+                            @endforeach
+                        </div>
+                        <div class="m-3 rounded-[16px] bg-white border border-line overflow-hidden text-[12px]">
+                            @foreach ([[true, __('Haji Kamal'), '+12,500', 'AFN'], [false, __('Dubai Saraf'), '−3,000', 'USD'], [true, __('Walk-in customer'), '+700', 'USD']] as [$up, $n, $a, $c])
+                                <div class="flex items-center gap-2 px-3 py-2 border-b border-divider last:border-0">
+                                    <span class="w-7 h-7 rounded-lg {{ $up ? 'bg-credit-soft text-credit' : 'bg-debit-soft text-debit' }} font-extrabold flex items-center justify-center">{{ $up ? '↑' : '↓' }}</span>
+                                    <span class="flex-1 font-bold truncate">{{ $n }}</span>
+                                    <span class="num font-extrabold {{ $up ? 'text-credit' : 'text-debit' }}">{{ $a }} <span class="text-[9px]">{{ $c }}</span></span>
+                                </div>
+                            @endforeach
+                        </div>
+                        <div class="h-12 bg-white border-t border-line grid grid-cols-5 items-center text-muted">
+                            @foreach (['home', 'users', 'plus', 'send', 'more'] as $i)
+                                <span class="flex justify-center">@if ($i === 'plus')<span class="w-9 h-9 -mt-5 rounded-xl bg-brand text-white flex items-center justify-center">{!! icon('plus', 'w-5 h-5') !!}</span>@else{!! icon($i, 'w-5 h-5') !!}@endif</span>
+                            @endforeach
+                        </div>
+                    </div>
+                </div>
             </div>
         </div>
-        <div class="sb-signin" id="signin">
-            <form class="rh-search" method="post" action="{{ route('site.find') }}" id="findForm">
-                @csrf
-                <h2 class="sb-signin-title"><x-icon name="right-to-bracket" /> {{ __('Sign in to your Sarafi') }}</h2>
-                <p class="sb-signin-text">{{ __('Write the short name of your Sarafi. You will go to its own sign-in page.') }}</p>
-                @if (session('find_error'))
-                    <div class="auth-error" role="alert"><x-icon name="triangle-exclamation" /> <span>{{ session('find_error') }}</span></div>
-                @endif
-                <label class="form-label" for="sarafi">{{ __('Name of your Sarafi') }}</label>
-                <div class="input-group sb-signin-group" dir="ltr">
-                    <input class="form-control @error('sarafi') is-invalid @enderror" id="sarafi" name="sarafi" value="{{ old('sarafi') }}" placeholder="ahmadi" autocomplete="organization" autocapitalize="none" spellcheck="false" inputmode="url" maxlength="191" required aria-describedby="sarafi-help">
-                    <span class="input-group-text">.{{ $base }}</span>
-                </div>
-                <div class="form-text" id="sarafi-help">{{ __('You may also write the full address of your Sarafi.') }}</div>
-                <button class="btn btn-primary w-100 mt-3" type="submit">{{ __('Continue') }} <x-icon name="arrow-right" class="ms-1" /></button>
-            </form>
+    </section>
+
+    {{-- Proof strip --}}
+    <section class="border-y border-line bg-white">
+        <div class="max-w-[1180px] mx-auto px-4 lg:px-6 py-6 grid grid-cols-2 lg:grid-cols-4 gap-4 text-center">
+            @foreach ([['20+', __('sarafis on our earlier system')], ['3', __('languages: Dari, Pashto, English')], ['20 kbps', __('enough to work')], ['1', __('own database per company')]] as [$big, $small])
+                <div><div class="num font-extrabold text-[24px] text-brand">{{ $big }}</div><div class="text-[13px] text-muted">{{ $small }}</div></div>
+            @endforeach
         </div>
-    </div>
-</section>
+    </section>
 
-<section class="rh-section" id="features" aria-labelledby="features-title">
-    <div class="rh-section-head"><div><span class="rh-kicker">{{ __('Features') }}</span><h2 id="features-title">{{ __('Everything a Sarafi records in a day') }}</h2><p>{{ __('Built with Sarafis in Kabul, for the way the work is really done.') }}</p></div></div>
-    <div class="rh-services sb-grid-3">
-        @foreach ($features as [$icon, $title, $text])
-            <div class="rh-service"><span class="rh-service-icon"><x-icon :name="$icon" /></span><strong>{{ $title }}</strong><span>{{ $text }}</span></div>
-        @endforeach
-    </div>
-</section>
+    {{-- Features --}}
+    <section id="features" class="max-w-[1180px] mx-auto px-4 lg:px-6 py-16 lg:py-24">
+        <div class="max-w-[640px]">
+            <h2 class="font-extrabold text-[28px] lg:text-[36px]">{{ __('Everything a sarafi does in a day') }}</h2>
+            <p class="mt-3 text-muted text-[16px]">{{ __('Built with sarafis over seven years, rebuilt from the ground up on a proper double-entry ledger.') }}</p>
+        </div>
+        <div class="mt-10 grid sm:grid-cols-2 lg:grid-cols-4 gap-4">
+            @php
+                $features = [
+                    ['journal', 'brand', __('Credit and debit'), __('Every entry in seconds, through the cash or not. Edit and delete with full history.')],
+                    ['users', 'brand', __('Accounts and statements'), __('Customers, sarafs and banks, each with a running balance in every currency.')],
+                    ['exchange', 'accent', __('Exchange with profit'), __('Type the rate the way you say it. The profit of each exchange is shown in dollars.')],
+                    ['send', 'accent', __('Hawala in and out'), __('Commissions, partners, and the list of hawalas waiting to be paid.')],
+                    ['chart', 'credit', __('Reports'), __('Cash per currency, debtors and creditors, profit and loss for any period.')],
+                    ['bell', 'debit', __('Notifications'), __('Know when a colleague adds, edits or deletes an entry, and when a hawala arrives.')],
+                    ['lock', 'brand', __('Users and permissions'), __('Owner, manager, cashier, viewer, or your own roles. Each user sees only what they may.')],
+                    ['whatsapp', 'credit', __('Print, Excel, WhatsApp'), __('Send a customer their balance on WhatsApp, or print the statement.')],
+                ];
+            @endphp
+            @foreach ($features as [$i, $tone, $t, $d])
+                <div class="rounded-[20px] border border-line bg-white p-5 hover:shadow-[0_10px_30px_rgba(20,36,43,.08)] transition-shadow">
+                    <x-tone-icon :icon="$i" :tone="$tone" size="w-11 h-11" />
+                    <h3 class="mt-4 font-extrabold text-[16px]">{{ $t }}</h3>
+                    <p class="mt-1.5 text-[14px] text-muted leading-relaxed">{{ $d }}</p>
+                </div>
+            @endforeach
+        </div>
+    </section>
 
-<section class="rh-section" id="why" aria-labelledby="why-title">
-    <div class="rh-section-head"><div><span class="rh-kicker">{{ __('Why SarafBook') }}</span><h2 id="why-title">{{ __('Safe, simple and always with you') }}</h2></div></div>
-    <div class="rh-services">
-        @foreach ($reasons as [$icon, $title, $text])
-            <div class="rh-service"><span class="rh-service-icon"><x-icon :name="$icon" /></span><strong>{{ $title }}</strong><span>{{ $text }}</span></div>
-        @endforeach
-    </div>
-</section>
-
-@if ($plans->isNotEmpty())
-<section class="rh-section" id="plans" aria-labelledby="plans-title">
-    <div class="rh-section-head"><div><span class="rh-kicker">{{ __('Plans') }}</span><h2 id="plans-title">{{ __('One yearly price, no surprises') }}</h2></div></div>
-    <div class="rh-services sb-grid-3">
-        @foreach ($plans as $plan)
-            <div class="rh-service">
-                <strong>{{ $plan->name }}</strong>
-                <span class="sb-price" dir="ltr">{{ number_format((float) $plan->price_yearly) }} <small>{{ $plan->currency }} / {{ __('year') }}</small></span>
-                <span>{{ __('Users') }}: {{ $plan->max_users ?? __('unlimited') }}</span>
-                <ul class="sb-plan-list">
-                    @foreach (\App\Http\Controllers\Platform\PlanController::FEATURES as $key => $label)
-                        @if (! empty($plan->features[$key]))<li><x-icon name="circle-check" /> {{ __($label) }}</li>@endif
+    {{-- Old system --}}
+    <section id="migrate" class="bg-page border-y border-line">
+        <div class="max-w-[1180px] mx-auto px-4 lg:px-6 py-16 lg:py-20 grid lg:grid-cols-2 gap-10 items-center">
+            <div>
+                <span class="chip h-8 px-3 bg-credit-soft text-credit-ink text-[13px]">{{ __('Using our earlier sarafi system?') }}</span>
+                <h2 class="mt-4 font-extrabold text-[28px] lg:text-[34px]">{{ __('Move over with every balance exactly as it is') }}</h2>
+                <p class="mt-3 text-muted text-[16px] leading-relaxed">{{ __('We bring all your accounts, entries, exchanges, hawalas and users. Then every account balance and every statement line is compared with the old system. If even one figure differs, nothing changes.') }}</p>
+                <ul class="mt-5 space-y-2 text-[15px]">
+                    @foreach ([__('Same emails and passwords for your users'), __('Deleted entries kept in the history'), __('Your old data stays safe in a backup')] as $li)
+                        <li class="flex items-center gap-2">{!! icon('check', 'w-5 h-5 text-credit') !!} {{ $li }}</li>
                     @endforeach
                 </ul>
+                <a href="https://wa.me/{{ $wa }}?text={{ rawurlencode(__('I want to move my sarafi to SarafBook')) }}" class="btn-credit mt-6">{!! icon('whatsapp') !!} {{ __('Ask us to move you') }}</a>
             </div>
-        @endforeach
-    </div>
-</section>
-@endif
+            <div class="rounded-[22px] bg-white border border-line p-5 space-y-2.5" aria-hidden="true">
+                @foreach ([__('Account balances'), __('Cash per currency'), __('Statement lines and running balances'), __('Deleted entries'), __('Hawalas and exchanges'), __('Users and passwords')] as $c)
+                    <div class="flex items-center gap-3 rounded-xl bg-page px-3.5 py-3">
+                        <x-tone-icon icon="check" tone="credit" size="w-8 h-8" />
+                        <span class="flex-1 font-semibold text-[14px]">{{ $c }}</span>
+                        <span class="text-[12px] font-bold text-credit">{{ __('identical') }}</span>
+                    </div>
+                @endforeach
+            </div>
+        </div>
+    </section>
 
-<section class="rh-cta" aria-labelledby="cta-title">
-    <div>
-        <span class="rh-cta-kicker">{{ __('Start with a free trial') }}</span>
-        <h2 class="sb-cta-title" id="cta-title">{{ __('See SarafBook with your own Sarafi\'s name on it.') }}</h2>
-        <p>{{ __('Tell us the name of your Sarafi. We set up your own address and show you the system in your language.') }}</p>
-    </div>
-    <div class="d-flex flex-wrap gap-2">
-        @if ($whatsapp)<a class="btn btn-gold btn-lg" href="{{ $whatsapp }}" target="_blank" rel="noopener"><x-icon name="comment-dots" class="me-1" /> WhatsApp</a>@endif
-        @if (config('site.phone'))<a class="btn btn-outline-light btn-lg" href="tel:{{ preg_replace('/[^0-9+]/', '', config('site.phone')) }}" dir="ltr"><x-icon name="phone" class="me-1" /> {{ config('site.phone') }}</a>@endif
-    </div>
-</section>
+    {{-- How it starts --}}
+    <section class="max-w-[1180px] mx-auto px-4 lg:px-6 py-16 lg:py-20">
+        <h2 class="font-extrabold text-[28px] lg:text-[34px] text-center">{{ __('Start in three steps') }}</h2>
+        <div class="mt-10 grid md:grid-cols-3 gap-4">
+            @foreach ([[__('Sign up'), __('Choose your address, like kabul.sarafbook.com. Your system is ready in a minute.')], [__('Add your accounts'), __('Customers, partners and your opening balances. Invite your cashiers.')], [__('Work'), __('Credit, debit, exchange and hawala from the phone or the computer.')]] as $n => [$t, $d])
+                <div class="rounded-[20px] border border-line p-6">
+                    <span class="w-10 h-10 rounded-full bg-brand text-white font-extrabold flex items-center justify-center num">{{ $n + 1 }}</span>
+                    <h3 class="mt-4 font-extrabold text-[17px]">{{ $t }}</h3>
+                    <p class="mt-1.5 text-[14px] text-muted">{{ $d }}</p>
+                </div>
+            @endforeach
+        </div>
+    </section>
 
-@push('scripts')
-<script>
-// the name typed last time is offered again on this device
-(function () {
-    var input = document.getElementById('sarafi'), form = document.getElementById('findForm');
-    try { if (input && !input.value) input.value = localStorage.getItem('sarafbook.sarafi') || ''; } catch (e) {}
-    if (form) form.addEventListener('submit', function () { try { localStorage.setItem('sarafbook.sarafi', input.value.trim()); } catch (e) {} });
-})();
-</script>
-@endpush
-@endsection
+    {{-- Pricing --}}
+    <section id="pricing" class="bg-page border-y border-line">
+        <div class="max-w-[1180px] mx-auto px-4 lg:px-6 py-16 lg:py-20">
+            <h2 class="font-extrabold text-[28px] lg:text-[34px] text-center">{{ __('Simple pricing') }}</h2>
+            <p class="mt-2 text-center text-muted">{{ __(':n days free, then one price per company. Every feature included.', ['n' => $trial]) }}</p>
+            <div class="mt-10 flex flex-wrap justify-center gap-4">
+                @forelse ($plans as $p)
+                    <div class="w-full sm:w-[320px] rounded-[22px] bg-white border {{ $loop->first ? 'border-brand ring-2 ring-brand/20' : 'border-line' }} p-6">
+                        <div class="font-extrabold text-[18px]">{{ $p->name }}</div>
+                        <div class="mt-3"><span class="num font-extrabold text-[36px]">{{ money($p->price) }}</span> <span class="text-muted font-semibold">{{ $p->currency }} / {{ __('per.'.$p->period) }}</span></div>
+                        <ul class="mt-5 space-y-2 text-[14px]">
+                            <li class="flex gap-2">{!! icon('check', 'w-5 h-5 text-credit shrink-0') !!} {{ $p->max_users ? __('Up to :n users', ['n' => $p->max_users]) : __('Unlimited users') }}</li>
+                            <li class="flex gap-2">{!! icon('check', 'w-5 h-5 text-credit shrink-0') !!} {{ __('All currencies and accounts') }}</li>
+                            <li class="flex gap-2">{!! icon('check', 'w-5 h-5 text-credit shrink-0') !!} {{ __('Exchange, hawala, reports') }}</li>
+                            <li class="flex gap-2">{!! icon('check', 'w-5 h-5 text-credit shrink-0') !!} {{ __('Support on WhatsApp') }}</li>
+                        </ul>
+                        <a href="{{ url('/register') }}" class="btn-brand w-full mt-6">{{ __('Start free') }}</a>
+                    </div>
+                @empty
+                    <div class="w-full max-w-[460px] rounded-[22px] bg-white border border-brand ring-2 ring-brand/20 p-7 text-center">
+                        <div class="font-extrabold text-[20px]">{{ __('One plan, everything included') }}</div>
+                        <p class="mt-2 text-muted">{{ __('Unlimited accounts and currencies, exchange, hawala, reports, users and support. Ask us for the price for your office.') }}</p>
+                        <div class="mt-6 flex flex-col sm:flex-row gap-2 justify-center">
+                            <a href="{{ url('/register') }}" class="btn-brand">{{ __('Start your :n-day free trial', ['n' => $trial]) }}</a>
+                            <a href="https://wa.me/{{ $wa }}" class="btn-ghost">{!! icon('whatsapp') !!} {{ __('Ask the price') }}</a>
+                        </div>
+                    </div>
+                @endforelse
+            </div>
+        </div>
+    </section>
+
+    {{-- FAQ --}}
+    <section id="faq" class="max-w-[820px] mx-auto px-4 lg:px-6 py-16 lg:py-20">
+        <h2 class="font-extrabold text-[28px] lg:text-[34px] text-center">{{ __('Questions') }}</h2>
+        <div class="mt-8 space-y-3">
+            @foreach ([
+                [__('Is my data safe and private?'), __('Every company has its own database. Only your users can sign in, and every change is recorded with who made it.')],
+                [__('Does it work with weak internet?'), __('Yes. After the first visit the app is kept on the phone, and each page needs only a few kilobytes.')],
+                [__('Can I use it on my phone?'), __('Yes, it works like an app on Android and iPhone, and you can add it to the home screen.')],
+                [__('Which currencies can I use?'), __('Any: dollar, afghani, kaldar, euro, dirham, riyal, toman and more. You set the rates.')],
+                [__('What happens after the free trial?'), __('Your data stays. Pay to continue, or contact us on WhatsApp.')],
+            ] as [$q, $a])
+                <details class="group rounded-[16px] border border-line bg-white px-5 py-4">
+                    <summary class="cursor-pointer list-none flex items-center justify-between gap-3 font-bold text-[15.5px]">{{ $q }} <span class="text-muted transition-transform group-open:rotate-45 text-[22px] leading-none">+</span></summary>
+                    <p class="mt-2 text-[14.5px] text-muted leading-relaxed">{{ $a }}</p>
+                </details>
+            @endforeach
+        </div>
+    </section>
+
+    {{-- Final call --}}
+    <section class="px-4 lg:px-6 pb-16">
+        <div class="max-w-[1180px] mx-auto rounded-[28px] bg-brand text-white px-6 py-12 lg:py-14 text-center relative overflow-hidden">
+            <svg class="absolute -top-16 -end-16 w-64 h-64 opacity-[.12]" viewBox="0 0 100 100" aria-hidden="true"><circle cx="50" cy="50" r="40" fill="none" stroke="#E8A33D" stroke-width="14"/></svg>
+            <h2 class="relative font-extrabold text-[26px] lg:text-[34px]">{{ __('Open your sarafi\'s system today') }}</h2>
+            <p class="relative mt-2 text-white/80">{{ __(':n days free. Ready in one minute.', ['n' => $trial]) }}</p>
+            <div class="relative mt-6 flex flex-wrap gap-3 justify-center">
+                <a href="{{ url('/register') }}" class="btn-accent h-12 px-6 text-[15px]">{{ __('Start free') }}</a>
+                <a href="{{ url('/login') }}" class="btn h-12 px-6 text-[15px] bg-white/10 text-white border-white/20 hover:bg-white/20">{{ __('Sign in') }}</a>
+            </div>
+        </div>
+    </section>
+</x-site-layout>
