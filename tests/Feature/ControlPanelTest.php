@@ -15,11 +15,13 @@ use App\Models\Central\Seller;
 use App\Models\Central\SellerClaim;
 use App\Models\Central\Ticket;
 use App\Models\Plan;
+use App\Models\Tenant;
 use App\Models\User;
 use App\Services\Central\Billing;
 use App\Support\Central\Staff;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Hash;
 use Livewire\Livewire;
 use Tests\Feature\Concerns\UsesClient;
@@ -275,5 +277,46 @@ class ControlPanelTest extends TestCase
 
         config(['app.force_https' => false]);
         $this->get('http://atlas-erp.example/admin/login')->assertOk();
+    }
+
+    public function test_the_whole_system_moves_to_another_server_in_one_encrypted_file(): void
+    {
+        $this->artisan('atlas:demo', ['tenant' => 'phpunit_cp', '--days' => 2])->assertSuccessful();
+        $file = storage_path('app/move-test.bin');
+        @unlink($file);
+        // without a key nothing is written
+        putenv('TRANSFER_KEY');
+        $this->artisan('atlas:move', ['direction' => 'out', 'file' => $file])->assertFailed();
+        $this->assertFileDoesNotExist($file);
+
+        putenv('TRANSFER_KEY='.str_repeat('k9', 20));
+        $before = $this->client->run(fn () => [DB::table('transactions')->count(), (string) DB::table('transaction_lines')->sum('debit'), DB::table('users')->where('email', 'demo@sarafbook.com')->value('password')]);
+        $this->artisan('atlas:move', ['direction' => 'out', 'file' => $file])->assertSuccessful();
+        // the file is encrypted: no table name, no client name can be read in it
+        $raw = file_get_contents($file);
+        $this->assertStringStartsWith('Salted__', $raw);
+        $this->assertStringNotContainsString('transactions', $raw);
+        $this->assertStringNotContainsString('phpunit_cp', $raw);
+
+        // after the copy was made, the books change and are even emptied
+        $this->client->run(fn () => DB::table('transaction_lines')->delete());
+        $this->client->run(fn () => DB::table('transactions')->delete());
+
+        // loaded on the "new server": the client is back as it was, under the new domain, with the same logins
+        config(['atlas.client_domain' => 'new-home.example']);
+        $this->artisan('atlas:move', ['direction' => 'in', 'file' => $file, '--from' => 'localhost'])->assertSuccessful()
+            ->expectsOutputToContain('figures match');
+        $client = Tenant::find('phpunit_cp');
+        $this->assertSame('phpunit_cp.new-home.example', $client->domains()->first()->domain);
+        $this->assertSame(config('tenancy.database.prefix').'phpunit_cp', $client->database()->getName());
+        $this->assertSame($before, $client->run(fn () => [DB::table('transactions')->count(), (string) DB::table('transaction_lines')->sum('debit'), DB::table('users')->where('email', 'demo@sarafbook.com')->value('password')]));
+
+        // a wrong key opens nothing and changes nothing
+        putenv('TRANSFER_KEY='.str_repeat('zz', 20));
+        $this->artisan('atlas:move', ['direction' => 'in', 'file' => $file, '--from' => 'localhost'])->assertFailed();
+        $this->assertSame($before[0], $client->run(fn () => DB::table('transactions')->count()));
+        putenv('TRANSFER_KEY');
+        @unlink($file);
+        File::deleteDirectory(storage_path('app/backups'));
     }
 }

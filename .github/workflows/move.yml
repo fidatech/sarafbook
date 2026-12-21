@@ -1,0 +1,89 @@
+name: move
+
+# One-time: brings every client and the control panel data from the old server (fidaerp.com) to this one.
+#   prepare   makes a key pair here; the public half is put at https://<domain>/move-pub.pem
+#   load      fetches the encrypted file the old server made, opens it with the private half, loads everything
+# Nothing but numbers is printed: the repository is public.
+
+on:
+  workflow_dispatch:
+    inputs:
+      action:
+        description: prepare or load
+        type: choice
+        options: [prepare, load]
+      from:
+        description: the old domain
+        default: fidaerp.com
+
+permissions:
+  contents: read
+
+concurrency:
+  group: deploy-production
+  cancel-in-progress: false
+
+jobs:
+  move:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    env:
+      DOMAIN: ${{ vars.APP_DOMAIN || 'sarafbook.com' }}
+      APP_DIR: sarafbook
+      SSH_HOST: ${{ secrets.PROD_SSH_HOST }}
+      SSH_USER: ${{ secrets.PROD_SSH_USER }}
+      SSH_PORT: ${{ secrets.PROD_SSH_PORT }}
+      ACTION: ${{ inputs.action }}
+      FROM: ${{ inputs.from }}
+    steps:
+      - name: Open the SSH connection
+        env:
+          SSH_KEY: ${{ secrets.PROD_SSH_KEY }}
+        run: |
+          mkdir -p ~/.ssh && chmod 700 ~/.ssh
+          printf '%s\n' "$SSH_KEY" | tr -d '\r' > ~/.ssh/deploy && chmod 600 ~/.ssh/deploy
+          PORT="${SSH_PORT:-22}"
+          ssh-keyscan -p "$PORT" -H "$SSH_HOST" >> ~/.ssh/known_hosts 2>/dev/null || true
+          printf 'Host server\n  HostName %s\n  User %s\n  Port %s\n  IdentityFile ~/.ssh/deploy\n  IdentitiesOnly yes\n  BatchMode yes\n  ConnectTimeout 20\n  ServerAliveInterval 30\n' "$SSH_HOST" "$SSH_USER" "$PORT" > ~/.ssh/config
+          ssh server 'echo connected' >/dev/null
+
+      - name: Prepare
+        if: env.ACTION == 'prepare'
+        run: |
+          ssh server "APP_DIR='$APP_DIR' bash -s" <<'SH'
+          set -e
+          umask 077
+          mkdir -p "$HOME/move" && cd "$HOME/move"
+          openssl genrsa -out private.pem 4096 2>/dev/null
+          openssl rsa -in private.pem -pubout -out "$HOME/$APP_DIR/public/move-pub.pem" 2>/dev/null
+          chmod 644 "$HOME/$APP_DIR/public/move-pub.pem"
+          echo "Key pair made; public half published ($(wc -c < "$HOME/$APP_DIR/public/move-pub.pem") bytes)."
+          SH
+          echo "Public key answers: $(curl -s -o /dev/null -w '%{http_code}' --max-time 20 "https://$DOMAIN/move-pub.pem")"
+
+      - name: Load
+        if: env.ACTION == 'load'
+        run: |
+          case "$FROM" in *[!a-z0-9.-]*|'') echo "::error::Bad old domain"; exit 1 ;; esac
+          ssh server "APP_DIR='$APP_DIR' FROM='$FROM' bash -s" <<'SH'
+          set -e
+          umask 077
+          PHP=$(for c in /opt/cpanel/ea-php84/root/usr/bin/php /usr/local/bin/php; do [ -x "$c" ] && echo "$c" && break; done)
+          cd "$HOME/move"
+          [ -f private.pem ] || { echo "Run prepare first."; exit 1; }
+          curl -fsS --max-time 900 -o data.bin "https://$FROM/move-data.bin"
+          curl -fsS --max-time 60 -o key.bin "https://$FROM/move-key.bin"
+          echo "Fetched $(du -h data.bin | cut -f1)."
+          cd "$HOME/$APP_DIR"
+          "$PHP" artisan down --retry=60 >/dev/null || true
+          set +e
+          TRANSFER_KEY=$(openssl pkeyutl -decrypt -inkey "$HOME/move/private.pem" -pkeyopt rsa_padding_mode:oaep -in "$HOME/move/key.bin") "$PHP" artisan atlas:move in "$HOME/move/data.bin" --from="$FROM" 2>&1 | grep -E "^(Client #|Moved |Stopped|  *WARN|.*could not)" | cut -c1-200
+          code=${PIPESTATUS[0]}
+          set -e
+          "$PHP" artisan tenants:migrate 2>&1 | tail -2
+          "$PHP" artisan optimize:clear >/dev/null 2>&1; "$PHP" artisan config:cache >/dev/null; "$PHP" artisan route:cache >/dev/null; "$PHP" artisan view:cache >/dev/null
+          "$PHP" artisan up >/dev/null
+          rm -f "$HOME/$APP_DIR/public/move-pub.pem"
+          if [ "$code" = 0 ]; then rm -rf "$HOME/move"; echo "Loaded; the key and the file are removed."; else echo "The load reported a problem (code $code); the file is kept in ~/move."; exit 1; fi
+          SH
+          for u in "https://$DOMAIN/admin/login" "https://demo.$DOMAIN/login"; do echo "$u → $(curl -s -o /dev/null -w '%{http_code}' --max-time 25 "$u")" | sed "s/$DOMAIN/<domain>/g"; done
