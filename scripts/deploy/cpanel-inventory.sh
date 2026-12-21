@@ -22,7 +22,7 @@ $ts = App\Models\Central\Tenant::query()->orderBy("id")->get();
 echo "Sarafis: ".$ts->count()."  by status: ".json_encode($ts->countBy("status"))."\n";
 foreach ($ts as $i => $t) {
     try {
-        $r = app(App\Tenancy\TenantManager::class)->run($t, function () {
+        $r = app(App\Tenancy\Tenancy::class)->run($t, function () {
             $c = fn ($tb) => Illuminate\Support\Facades\Schema::hasTable($tb) ? Illuminate\Support\Facades\DB::table($tb)->count() : -1;
             return ["accounts" => $c("accounts"), "transactions" => $c("transactions"), "remittances" => $c("remittances"), "exchanges" => $c("exchanges"), "expenses" => $c("expenses"), "users" => $c("users"), "currencies" => $c("currencies"),
                 "first" => substr((string) Illuminate\Support\Facades\DB::table("transactions")->min("created_at"), 0, 10), "last" => substr((string) Illuminate\Support\Facades\DB::table("transactions")->max("created_at"), 0, 10)];
