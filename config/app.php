@@ -29,6 +29,12 @@ return [
     'env' => env('APP_ENV', 'production'),
 
     /*
+    | Serve the system's own domain and every subdomain under it over HTTPS only: http:// is redirected, links are
+    | written with https://, and cookies are sent over HTTPS only. On by default in production.
+    */
+    'force_https' => (bool) env('FORCE_HTTPS', env('APP_ENV', 'production') === 'production'),
+
+    /*
     |--------------------------------------------------------------------------
     | Application Debug Mode
     |--------------------------------------------------------------------------
@@ -65,7 +71,7 @@ return [
     |
     */
 
-    'timezone' => env('APP_TIMEZONE', 'Asia/Kabul'),
+    'timezone' => 'UTC',
 
     /*
     |--------------------------------------------------------------------------
@@ -78,10 +84,7 @@ return [
     |
     */
 
-    'locale' => env('APP_LOCALE', 'fa'),
-
-    // Languages offered in the top bar and on the sign-in page.
-    'locales' => ['en' => 'English', 'fa' => 'دری', 'ps' => 'پښتو'],
+    'locale' => env('APP_LOCALE', 'en'),
 
     'fallback_locale' => env('APP_FALLBACK_LOCALE', 'en'),
 
@@ -117,7 +120,7 @@ return [
     | manage Laravel's "maintenance mode" status. The "cache" driver will
     | allow maintenance mode to be controlled across multiple machines.
     |
-    | Supported drivers: "file", "cache", "array"
+    | Supported drivers: "file", "cache"
     |
     */
 

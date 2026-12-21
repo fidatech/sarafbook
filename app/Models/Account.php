@@ -3,109 +3,58 @@
 namespace App\Models;
 
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 
 class Account extends Model
 {
-    protected $fillable = [
-        'name',
-        'code',
-        'contact',
-        'address',
-        'company',
-        'account_sub_category_id',
-        'is_active',
-        'bi_icon',
-        'bi_icon_color',
-        'profile_bg',
-        'is_safe',
-        'created_by',
-        'user_id',
-        'include_in_reports',
-    ];
+    public const TYPES = ['customer', 'saraf', 'bank', 'cash', 'income', 'expense', 'equity', 'system'];
 
-    // Common account types used for business logic
-    const TYPES = [
-        'customer',
-        'saraf',
-        'bank',
-        'office',
-        'expense',
-        'employee',
-    ];
+    /** Accounts whose normal balance is a debit (shown as debit − credit). */
+    public const DEBIT_NORMAL = ['cash', 'expense'];
 
-    protected $casts = [
-    'include_in_reports' => 'boolean',
-];
+    public const CASH = 'cash_main';
 
-    /** Relationships */
+    public const WALK_IN = 'walk_in';
 
-    public function transactions()
+    public const FX_POSITION = 'fx_position';
+
+    public const COMMISSION_INCOME = 'commission_income';
+
+    public const GENERAL_EXPENSE = 'general_expense';
+
+    public const OPENING_EQUITY = 'opening_equity';
+
+    public const LEGACY_CLEARING = 'legacy_clearing';
+
+    public const HAWALA_PAYABLE = 'hawala_payable';
+
+    protected $guarded = [];
+
+    protected $casts = ['is_system' => 'boolean', 'is_active' => 'boolean'];
+
+    public static function system(string $key): self
     {
-        return $this->hasMany(Transaction::class);
+        return static::query()->where('system_key', $key)->firstOrFail();
     }
 
-    public function currency()
+    public function grade(): BelongsTo
     {
-        return $this->belongsTo(Currency::class, 'currency_id');
-    }
-    /** Scopes */
-
-    public function scopeActive($query)
-    {
-        return $query->where('is_active', true);
+        return $this->belongsTo(AccountGrade::class, 'grade_id');
     }
 
-    public function scopeType($query, $type)
+    public function lines(): HasMany
     {
-        return $query->whereHas('subCategory', function ($q) use ($type) {
-            $q->where('name', $type);
-        });
+        return $this->hasMany(TransactionLine::class);
     }
 
-    protected static function booted()
+    public function balances(): HasMany
     {
-        static::creating(function ($account) {
-            // Generate consistent profile background color based on account code
-            $colors = ['#FF6B6B', '#6BCB77', '#4D96FF', '#988890', '#9D4EDD', '#00C2D1', '#FF9F1C'];
-            $index = crc32($account->code) % count($colors);
-            $account->profile_bg = $colors[$index];
-        });
+        return $this->hasMany(AccountBalance::class);
     }
 
-    // Accessor for initials (e.g., 'AR', 'EX')
-    public function getInitialsAttribute()
+    public function isDebitNormal(): bool
     {
-        return strtoupper(substr($this->code, 0, 2));
-    }
-
-    // Relationship: Belongs to a sub-category
-    public function subCategory()
-    {
-        return $this->belongsTo(AccountSubCategory::class, 'account_sub_category_id');
-    }
-
-
-    // Shortcut relationship: Category through SubCategory
-    public function category()
-    {
-        return $this->subCategory?->category;
-    }
-
-    // Dynamically get icon from related category
-    // Change to avoid conflict with actual column
-    public function getCategoryIconAttribute()
-    {
-        return $this->category()?->bi_icon ?? 'bi-question-circle';
-    }
-
-    public function getCategoryIconColorAttribute()
-    {
-        return $this->category()?->bi_icon_color ?? '#6c757d';
-    }
-
-    // Relationship: Belongs to a user
-    public function user()
-    {
-        return $this->belongsTo(User::class, 'user_id');
+        return in_array($this->type, self::DEBIT_NORMAL, true);
     }
 }

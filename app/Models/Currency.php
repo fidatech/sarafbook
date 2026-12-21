@@ -3,34 +3,31 @@
 namespace App\Models;
 
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 
 class Currency extends Model
 {
-    protected $fillable = [
-        'name',
-        'code',
-        'symbol',
-        'country',
-        'flag',
-        'exchange_rate',
-        'is_default',
-        'is_active',
-    ];
+    protected $guarded = [];
 
-    protected $casts = [
-        'is_default' => 'boolean',
-        'is_active' => 'boolean',
-        'exchange_rate' => 'decimal:6',
-    ];
+    protected $casts = ['is_base' => 'boolean', 'is_active' => 'boolean', 'rate_to_usd' => 'decimal:8'];
 
-    /** Scopes */
-    public function scopeActive($query)
+    public function rates(): HasMany
     {
-        return $query->where('is_active', true);
+        return $this->hasMany(ExchangeRate::class);
     }
 
-    public function scopeDefault($query)
+    public function name(?string $locale = null): string
     {
-        return $query->where('is_default', true);
+        $locale = $locale ?? app()->getLocale();
+
+        return $this->{'name_'.$locale} ?: ($this->name_en ?: $this->code);
+    }
+
+    /** Convert an amount of this currency to USD at the current rate (bcmath, 4 decimals). */
+    public function toUsd(string $amount): string
+    {
+        $rate = (string) $this->rate_to_usd;
+
+        return bccomp($rate, '0', 8) === 0 ? '0' : bcdiv($amount, $rate, 4);
     }
 }

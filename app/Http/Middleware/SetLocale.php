@@ -3,36 +3,31 @@
 namespace App\Http\Middleware;
 
 use App\Models\Setting;
-use App\Tenancy\Tenancy;
 use Closure;
-use Illuminate\Support\Facades\App;
-use Illuminate\Support\Facades\Cache;
-use Illuminate\Support\Facades\Session;
+use Illuminate\Http\Request;
+use Symfony\Component\HttpFoundation\Response;
 
+/** Language: the user's own choice, else the one picked on this device, else the company default, else Dari. */
 class SetLocale
 {
-    public function handle($request, Closure $next)
+    public const LOCALES = ['fa' => 'دری', 'ps' => 'پښتو', 'en' => 'English'];
+
+    public const DEFAULT = 'fa';
+
+    public function handle(Request $request, Closure $next): Response
     {
-        // the user's own choice first
-        $locale = Session::get('locale');
+        $locale = $request->user()?->locale
+            ?: $request->session()->get('locale')
+            ?: (tenancy()->initialized ? (Setting::get('locale') ?: tenant('locale')) : null)
+            ?: self::DEFAULT;
 
-        if (! $locale) {
-            $tenancy = app(Tenancy::class);
-            if (! $tenancy->enabled() || $tenancy->initialized()) {
-                // then the default language of the Sarafi (the cache is separate for each Sarafi)
-                $setting = Cache::rememberForever('app_setting', function () {
-                    return Setting::first();
-                });
-                $locale = $setting?->default_language;
-            }
-        }
-
-        if (! array_key_exists((string) $locale, config('app.locales', []))) {
-            $locale = config('app.locale');
-        }
-
-        App::setLocale($locale);
+        app()->setLocale(array_key_exists($locale, self::LOCALES) ? $locale : self::DEFAULT);
 
         return $next($request);
+    }
+
+    public static function isRtl(?string $locale = null): bool
+    {
+        return in_array($locale ?? app()->getLocale(), ['ps', 'fa'], true);
     }
 }

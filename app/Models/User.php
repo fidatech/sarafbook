@@ -3,19 +3,17 @@
 namespace App\Models;
 
 // use Illuminate\Contracts\Auth\MustVerifyEmail;
-
-use Carbon\Carbon;
+use Database\Factories\UserFactory;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
-use Illuminate\Support\Facades\Cache;
 use Spatie\Permission\Traits\HasRoles;
 
 class User extends Authenticatable
 {
-    /** @use HasFactory<\Database\Factories\UserFactory> */
-    use HasFactory, Notifiable;
-    use HasRoles;
+    /** @use HasFactory<UserFactory> */
+    use HasFactory, HasRoles, Notifiable;
+
     /**
      * The attributes that are mass assignable.
      *
@@ -25,12 +23,17 @@ class User extends Authenticatable
         'name',
         'email',
         'password',
-        'account_id',
-        'account_type',
-        'username',
+        'locale',
         'is_active',
-        'created_by',
+        'phone',
+        'notify_prefs',
+        'last_seen_at',
+        'staff_role',
+        'calendar',
     ];
+
+    /** Notification kinds a user can switch off in their profile. */
+    public const NOTIFY_EVENTS = ['created', 'edited', 'voided', 'restored', 'hawala_pending', 'subscription'];
 
     /**
      * The attributes that should be hidden for serialization.
@@ -52,54 +55,15 @@ class User extends Authenticatable
         return [
             'email_verified_at' => 'datetime',
             'password' => 'hashed',
+            'is_active' => 'boolean',
+            'notify_prefs' => 'array',
+            'last_seen_at' => 'datetime',
         ];
     }
 
-
-    /**
-     * Get the user who created this user
-     */
-    public function creator()
+    public function wantsNotification(string $event): bool
     {
-        return $this->belongsTo(User::class, 'created_by');
-    }
-
-    public function account()
-    {
-        return $this->hasOne(Account::class, 'user_id');
-    }
-
-    public function isOnline(): bool
-    {
-        $lastSeen = Cache::get('user-last-seen-' . $this->id);
-
-        if (!$lastSeen) return false;
-
-        // Consider user offline if inactive for more than 10 minutes
-        return now()->diffInMinutes($lastSeen) <= 10;
-    }
-
-    public function lastSeen()
-    {
-        return Cache::get('user-last-seen-' . $this->id);
-    }
-
-    public function onlineStatus(): string
-    {
-        $lastSeen = Cache::get('user-last-seen-' . $this->id);
-        if (!$lastSeen) return 'offline';
-
-        $minutes = now()->diffInMinutes($lastSeen);
-
-        if ($minutes <= 15) return 'online';          // was 10
-        if ($minutes <= 1440) return 'recent';        // within 24 hrs
-        return 'offline';
-    }
-
-
-    public function lastSeenHuman()
-    {
-        $lastSeen = Cache::get('user-last-seen-' . $this->id);
-        return $lastSeen ? Carbon::parse($lastSeen)->diffForHumans() : null;
+        // Everything is on by default; each user can switch kinds off in their profile.
+        return (bool) (($this->notify_prefs ?? [])[$event] ?? true);
     }
 }
