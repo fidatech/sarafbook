@@ -9,7 +9,7 @@
 <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-    <meta name="theme-color" content="#0E4A5C">
+    <meta name="theme-color" content="#2f5bea">
     <title>{{ isset($title) ? $title.' · '.__('SarafBook') : __('SarafBook · sarafi accounting') }}</title>
     <meta name="description" content="{{ $description ?? __('Accounting for sarafis: credit and debit, exchange with profit, hawala, statements and reports. Dari, Pashto and English. Works on phone and computer, even on slow internet.') }}">
     <meta property="og:title" content="{{ __('SarafBook · sarafi accounting') }}">
@@ -19,17 +19,17 @@
     <link rel="preload" href="/fonts/vazirmatn-arabic.woff2" as="font" type="font/woff2" crossorigin>
     @vite(['resources/css/app.css', 'resources/js/app.js'])
 </head>
-<body class="min-h-dvh bg-page text-ink flex flex-col" x-data="{ menu: false }">
+<body class="site min-h-dvh bg-page flex flex-col" x-data="{ menu: false, zoom: null, zoomAlt: '' }" @keydown.escape.window="zoom = null">
 <a href="#main" class="sr-only focus:not-sr-only focus:absolute focus:z-50 focus:m-2 focus:px-4 focus:py-2 focus:rounded-lg focus:bg-white focus:shadow">{{ __('Skip to the content') }}</a>
-<header class="sticky top-0 z-40 bg-page/90 backdrop-blur border-b border-line">
+<header class="sticky top-0 z-40 bg-page/90 backdrop-blur">
     <div class="site-wrap h-[68px] flex items-center gap-4">
         <a href="{{ url('/') }}" class="flex items-center gap-2.5 shrink-0">
             <img src="/img/icon.svg" width="34" height="34" class="rounded-[10px]" alt="">
-            <span class="font-extrabold text-[19px]">{{ __('SarafBook') }}</span>
+            <span class="font-extrabold text-[19px] text-ink">{{ __('SarafBook') }}</span>
         </a>
         <nav class="hidden xl:flex items-center text-[14.5px] ms-4 whitespace-nowrap" aria-label="{{ __('Website') }}">
             @foreach ($nav as [$path, $label])
-                <a href="{{ url('/'.$path) }}" @if ($here === $path) aria-current="page" @endif class="px-2.5 h-11 inline-flex items-center rounded-full {{ $here === $path ? 'text-brand font-bold' : 'text-muted hover:text-ink' }}">{{ $label }}</a>
+                <a href="{{ url('/'.$path) }}" @if ($here === $path) aria-current="page" @endif class="px-2.5 h-11 inline-flex items-center rounded-full {{ $here === $path ? 'bg-brand-soft text-[#1c3fb3] font-bold' : 'font-semibold text-muted hover:text-ink' }}">{{ $label }}</a>
             @endforeach
         </nav>
         <div class="ms-auto flex items-center gap-2 whitespace-nowrap">
@@ -38,7 +38,7 @@
                     <a href="{{ url('/language/'.$code) }}" class="px-2 h-11 inline-flex items-center {{ app()->getLocale() === $code ? 'font-bold text-ink' : 'text-muted' }}">{{ $label }}</a>
                 @endforeach
             </div>
-            <a href="{{ url('/login') }}" class="hidden sm:inline-flex items-center h-11 px-4 rounded-full font-bold text-[14.5px] hover:bg-chip">{{ __('Sign in') }}</a>
+            <a href="{{ url('/login') }}" class="hidden sm:inline-flex items-center h-11 px-4 rounded-full font-bold text-[14.5px] text-ink hover:bg-chip">{{ __('Sign in') }}</a>
             <a href="{{ url('/register') }}" class="site-btn site-btn-dark !h-11 !px-5 !text-[14.5px]">{{ __('Start free') }}</a>
             <button type="button" class="icon-btn w-11 h-11 xl:hidden" @click="menu = !menu" :aria-expanded="menu" aria-label="{{ __('Menu') }}">{!! icon('more') !!}</button>
         </div>
@@ -58,7 +58,13 @@
 
 <main id="main" class="flex-1">{{ $slot }}</main>
 
-<footer class="bg-brand text-white/85">
+{{-- A screenshot opened large, over the page. --}}
+<div x-cloak x-show="zoom" x-transition.opacity role="dialog" aria-modal="true" aria-label="{{ __('Open the picture in full size') }}" class="fixed inset-0 z-50 bg-[#101a33]/85 p-3 sm:p-8 flex items-center justify-center" @click="zoom = null">
+    <button type="button" class="absolute top-3 end-3 w-11 h-11 rounded-full bg-white text-ink inline-flex items-center justify-center" aria-label="{{ __('Close') }}" @click="zoom = null">{!! icon('x') !!}</button>
+    <div class="max-w-full max-h-full overflow-auto rounded-[14px]" @click.stop><template x-if="zoom"><img :src="zoom" :alt="zoomAlt" class="block max-w-none w-[1100px] sm:w-auto sm:max-w-full sm:max-h-[88vh] h-auto bg-white"></template></div>
+</div>
+
+<footer class="bg-[#101a33] text-white/80">
     <div class="site-wrap py-14 grid gap-10 md:grid-cols-[1.4fr_1fr_1fr_1fr]">
         <div>
             <div class="flex items-center gap-2.5 mb-3">
