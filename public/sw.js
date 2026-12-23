@@ -1,6 +1,6 @@
 // Atlas service worker: cache-first for fonts, icons, CSS and JS (fingerprinted by Vite),
 // network-first for pages with an offline fallback. Keeps repeat visits tiny on slow links.
-const VERSION = 'atlas-v32';
+const VERSION = 'atlas-v33';
 const PRECACHE = ['/icons.svg', '/fa.svg?v=1', '/fonts/vazirmatn-arabic.woff2', '/fonts/vazirmatn-latin.woff2', '/offline.html', '/img/icon.svg', '/img/icon-192.png'];
 
 self.addEventListener('install', (e) => {
