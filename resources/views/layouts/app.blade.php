@@ -107,7 +107,7 @@
             </form>
 
             <div class="flex items-center gap-1.5 lg:ms-auto">
-                <div class="lg:hidden">{{ $actions ?? '' }}</div>
+                <div data-page-actions class="lg:hidden">{{ $actions ?? '' }}</div>
                 <div class="relative hidden sm:block" x-data="{ open: false }" @click.outside="open = false">
                     <button type="button" @click="open = !open" class="h-10 px-2.5 rounded-[10px] bg-page hover:bg-brand-soft hover:text-brand flex items-center gap-1.5 text-[12.5px] font-bold" title="{{ __('Language') }}">
                         {!! icon('globe', 'w-[17px] h-[17px]') !!}<span class="uppercase">{{ app()->getLocale() === 'fa' ? 'DA' : strtoupper(app()->getLocale()) }}</span>
@@ -198,7 +198,7 @@
                     </nav>
                 </div>
             </div>
-            <div class="flex items-center gap-2">{{ $actions ?? '' }}</div>
+            <div data-page-actions class="flex items-center gap-2">{{ $actions ?? '' }}</div>
         </div>
         @isset($subtitle)<p class="lg:hidden -mt-1 mb-3 text-[12.5px] text-muted">{{ $subtitle }}</p>@endisset
 
