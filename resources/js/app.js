@@ -56,6 +56,8 @@ document.addEventListener('click', (e) => {
 
 // "12,500.5" → "12500.5"; also accepts Persian/Arabic digits typed on phone keyboards.
 const toLatin = (s) => String(s ?? '').replace(/[۰-۹]/g, (d) => '۰۱۲۳۴۵۶۷۸۹'.indexOf(d)).replace(/[٠-٩]/g, (d) => '٠١٢٣٤٥٦٧٨٩'.indexOf(d)).replace(/[٫]/g, '.').replace(/[٬,\s]/g, '');
+// only the digits: the spaces of a name stay
+const latinDigits = (s) => String(s ?? '').replace(/[۰-۹]/g, (d) => '۰۱۲۳۴۵۶۷۸۹'.indexOf(d)).replace(/[٠-٩]/g, (d) => '٠١٢٣٤٥٦٧٨٩'.indexOf(d));
 const group = (s) => { const [i, f] = toLatin(s).split('.'); const g = (i || '').replace(/^0+(?=\d)/, '').replace(/\B(?=(\d{3})+(?!\d))/g, ','); return f !== undefined ? g + '.' + f.slice(0, 4) : g; };
 
 document.addEventListener('alpine:init', () => {
@@ -107,7 +109,7 @@ document.addEventListener('alpine:init', () => {
             this.timer = setTimeout(async () => {
                 this.loading = true;
                 try {
-                    const r = await fetch(`${this.url}?q=${encodeURIComponent(toLatin(this.q) || this.q)}&types=${this.types}`, { headers: { Accept: 'application/json' } });
+                    const r = await fetch(`${this.url}?q=${encodeURIComponent(latinDigits(this.q).trim())}&types=${this.types}`, { headers: { Accept: 'application/json' } });
                     this.items = await r.json(); this.active = 0; this.open = true;
                 } catch (e) { this.items = []; }
                 this.loading = false;

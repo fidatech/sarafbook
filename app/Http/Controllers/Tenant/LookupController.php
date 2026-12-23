@@ -23,7 +23,12 @@ class LookupController extends Controller
                     if (ctype_digit($q)) {
                         $w->where('number', $q)->orWhere('phone', 'like', "%{$q}%");
                     }
-                    $w->orWhere('name', 'like', "%{$q}%");
+                    // every word, in any order; ي and ی, ك and ک count as the same letter
+                    $w->orWhere(function ($w) use ($q) {
+                        foreach (preg_split('/\s+/u', strtr($q, ['ي' => 'ی', 'ك' => 'ک'])) as $word) {
+                            $w->whereRaw("replace(replace(name, 'ي', 'ی'), 'ك', 'ک') like ?", ["%{$word}%"]);
+                        }
+                    });
                 });
             })
             ->orderByRaw('number = ? desc', [ctype_digit($q) ? $q : -1])

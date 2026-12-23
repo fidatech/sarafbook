@@ -111,6 +111,17 @@ class TenantPagesTest extends TestCase
         }
     }
 
+    public function test_account_lookup_finds_full_names_in_any_order_and_spelling(): void
+    {
+        $this->as('owner@test.af');
+        $this->client->run(fn () => Account::create(['number' => 7001, 'name' => 'ولي محمد کريمي', 'type' => 'customer', 'is_active' => true]));
+        foreach (['ولی محمد', 'محمد ولي', 'کریمی', 'كريمي', '7001'] as $q) {
+            $this->get($this->base.'/lookup/accounts?q='.rawurlencode($q))->assertOk()->assertJsonFragment(['n' => 7001]);
+        }
+        $this->get($this->base.'/lookup/accounts?q='.rawurlencode('ولی احمد'))->assertOk()->assertJsonMissing(['n' => 7001]);
+        $this->assertStringContainsString('encodeURIComponent(latinDigits(this.q).trim())', file_get_contents(resource_path('js/app.js')));
+    }
+
     public function test_cashier_cannot_open_management_pages(): void
     {
         $this->as('cashier@test.af');
