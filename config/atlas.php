@@ -6,6 +6,10 @@ return [
     // free trial for companies that sign up on the website
     'trial_days' => (int) env('ATLAS_TRIAL_DAYS', 14),
     // Shown to clients whose subscription has ended.
+    // what the website shows: one payment to start, then the server each year (US dollars)
+    'price_first' => (int) env('ATLAS_PRICE_FIRST', 500),
+    'price_yearly' => (int) env('ATLAS_PRICE_YEARLY', 100),
+
     'support_whatsapp' => env('ATLAS_SUPPORT_WHATSAPP', '12312934215'),
 
     // cPanel hosting: databases and client subdomains are asked from cPanel (UAPI). Empty user = not cPanel.

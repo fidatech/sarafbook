@@ -3,7 +3,6 @@
 namespace App\Http\Controllers\Site;
 
 use App\Http\Controllers\Controller;
-use App\Models\Plan;
 use App\Models\Tenant;
 use App\Services\Tenancy\ClientCreator;
 use App\Support\Central\Settings;
@@ -23,9 +22,17 @@ class SiteController extends Controller
         'demo', 'stage', 'staging', 'test', 'dev', 'help', 'support', 'docs', 'blog', 'status', 'login', 'register', 'billing', 'erp',
         'fida', 'fidaerp', 'sarafbook', 'atlas', 'static', 'cdn', 'assets', 'autodiscover', 'autoconfig', 'cpcalendars', 'cpcontacts', 'webdisk'];
 
+    /** The pages of the website besides the home page; each is the view site.<name>. */
+    public const PAGES = ['features', 'reporting', 'pricing', 'moving', 'security', 'help', 'contact'];
+
     public function home(): View
     {
-        return view('site.home', ['plans' => Plan::query()->where('is_active', true)->orderBy('price')->get()]);
+        return view('site.home');
+    }
+
+    public function page(string $page): View
+    {
+        return view('site.'.$page);
     }
 
     public function registerForm(): View

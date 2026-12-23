@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Http\Controllers\Site\SiteController;
 use App\Models\Setting;
 use App\Models\Tenant;
 use App\Models\User;
@@ -30,6 +31,28 @@ class SiteTest extends TestCase
         $this->get($this->base.'/')->assertOk()->assertSee('lang="fa"', false)->assertSee(__('Start free', [], 'fa'));
         $this->get($this->base.'/register')->assertOk();
         $this->get($this->base.'/login')->assertOk();
+    }
+
+    public function test_every_page_of_the_website_opens_in_three_languages(): void
+    {
+        foreach (['fa', 'ps', 'en'] as $locale) {
+            foreach (SiteController::PAGES as $page) {
+                $this->withSession(['locale' => $locale])->get($this->base.'/'.$page)->assertOk()->assertSee('/img/site/', false);
+            }
+        }
+        $this->get($this->base.'/nothing-here')->assertNotFound();
+    }
+
+    public function test_the_price_is_shown_from_the_settings(): void
+    {
+        config(['atlas.price_first' => 500, 'atlas.price_yearly' => 100]);
+        $this->get($this->base.'/pricing')->assertOk()->assertSee('$500')->assertSee('$100');
+        $this->get($this->base.'/')->assertOk()->assertSee('$500')->assertSee('$100');
+        foreach (SiteController::PAGES as $page) {
+            foreach (['fa', 'ps', 'en'] as $locale) {
+                $this->assertFileExists(public_path("img/site/{$locale}/dashboard.webp"));
+            }
+        }
     }
 
     public function test_address_check(): void
