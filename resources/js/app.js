@@ -17,6 +17,24 @@ document.addEventListener('click', (e) => {
     if (e.target.closest('[data-print]')) { e.preventDefault(); window.print(); }
 });
 
+// The buttons of the page header are written by the page component but drawn by the layout, outside the component, where
+// Livewire does not listen. Their wire:click and wire:model are passed on to the page component here.
+const pageComponent = () => document.querySelector('main > [wire\\:id]');
+document.addEventListener('click', (e) => {
+    const el = e.target.closest('[data-page-actions] [wire\\:click]');
+    const page = el && pageComponent();
+    if (!page || el.disabled || el.closest('[wire\\:id]')) return;
+    const ask = el.getAttribute('wire:confirm');
+    if (ask && !window.confirm(ask)) return;
+    const call = window.Alpine.evaluate(page, '$wire.' + el.getAttribute('wire:click'));
+    if (call?.finally) { el.disabled = true; call.finally(() => { el.disabled = false; }).catch(() => {}); }
+});
+document.addEventListener('change', (e) => {
+    const el = e.target.closest?.('[data-page-actions] [wire\\:model\\.live]');
+    const page = el && pageComponent();
+    if (page && !el.closest('[wire\\:id]')) window.Alpine.evaluate(page, '$wire').set(el.getAttribute('wire:model.live'), el.value);
+});
+
 // A WhatsApp button of an account without a number: the message is copied, to be pasted and sent by hand.
 const toast = (message) => window.dispatchEvent(new CustomEvent('toast', { detail: { message } }));
 document.addEventListener('click', (e) => {

@@ -98,6 +98,19 @@ class TenantPagesTest extends TestCase
         $this->get($this->base.'/lookup/accounts?q=Kam')->assertJsonFragment(['name' => 'Kamal']);
     }
 
+    /** Header buttons are drawn outside the page component: the script passes on only those inside [data-page-actions]. */
+    public function test_header_buttons_are_marked_for_the_page_component(): void
+    {
+        $this->as('owner@test.af');
+        $html = $this->get($this->base.'/settings/users')->assertOk()->getContent();
+        $this->assertMatchesRegularExpression('/<div data-page-actions[^>]*>\s*<button type="button" wire:click="edit"/', $html);
+        $js = file_get_contents(resource_path('js/app.js'));
+        $this->assertStringContainsString("closest('[data-page-actions] [wire\\\\:click]')", $js);
+        foreach (['app', 'admin'] as $layout) {
+            $this->assertStringContainsString('data-page-actions', file_get_contents(resource_path("views/layouts/{$layout}.blade.php")));
+        }
+    }
+
     public function test_cashier_cannot_open_management_pages(): void
     {
         $this->as('cashier@test.af');
