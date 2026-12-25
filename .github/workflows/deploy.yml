@@ -134,6 +134,20 @@ jobs:
           if [ -z "$(v docroot)" ]; then echo "::error::$DOMAIN is not on this cPanel account."; exit 1; fi
           if [ "$ACTION" != check ] && [ -z "$(v php)" ]; then echo "::error::No PHP 8.3+ with bcmath on the server. Choose one in cPanel (MultiPHP / Select PHP Version)."; exit 1; fi
 
+      - name: Upload limits
+        if: env.ACTION == 'check'
+        run: |
+          ssh server "PHP='$REMOTE_PHP' APP_DIR='$APP_DIR' bash -s" <<'SH' | tee -a report.txt
+          cd "$HOME/$APP_DIR/public"
+          for f in .user.ini php.ini; do echo "== $f ($(stat -c '%y' $f 2>/dev/null))"; grep -iE '^ *(upload|post|max_|memory)' $f; done
+          grep -niE 'php_value|LimitRequest|SecRequest|AddHandler|lsapi' .htaccess
+          echo "== command line PHP"; "$PHP" -r 'foreach (["upload_max_filesize","post_max_size","memory_limit","max_input_time","max_execution_time","upload_tmp_dir","user_ini.filename"] as $k) echo $k, "=", ini_get($k), "\n"; echo php_ini_loaded_file(), "\n";'
+          echo "== website PHP"; curl -sI --max-time 15 https://demo.sarafbook.com/login | grep -iE 'server|x-powered|timing'
+          command -v selectorctl; selectorctl --help 2>/dev/null | grep -i option | head
+          df -h /tmp "$HOME" | tail -2; quota -s 2>/dev/null | tail -2
+          grep -h 'imports\|PostTooLarge\|upload' ../storage/logs/*.log 2>/dev/null | cut -c1-250 | tail -5
+          SH
+
       - name: Clean the account (backup first)
         if: env.ACTION == 'clean'
         run: |
