@@ -10,6 +10,7 @@ use App\Models\Subscription;
 use App\Models\Tenant;
 use App\Services\Central\Backups;
 use App\Services\Central\Billing;
+use App\Services\Central\ClientEraser;
 use App\Support\Central\Staff;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Cache;
@@ -102,6 +103,11 @@ class ClientShow extends Component
     public string $wipeConfirm = '';
 
     public bool $wipeAccounts = false;
+
+    // delete the client for good
+    public bool $showDelete = false;
+
+    public string $deleteConfirm = '';
 
     public function mount(Tenant $tenant): void
     {
@@ -344,6 +350,29 @@ class ClientShow extends Component
         $this->dispatch('toast', message: __('Wiped :n rows. A safety backup was made first.', ['n' => number_format($r['rows'])]));
     }
 
+    /** Delete the client with its database and everything kept about it. Only the owner, and only with the id typed. */
+    public function deleteClient(ClientEraser $eraser): void
+    {
+        $this->must('clients.delete');
+        $this->resetErrorBag();
+        if (trim($this->deleteConfirm) !== (string) $this->tenant->id) {
+            $this->addError('deleteConfirm', __('Type the client\'s id exactly: :id', ['id' => $this->tenant->id]));
+
+            return;
+        }
+        @set_time_limit(300);
+        try {
+            $eraser->erase($this->tenant);
+        } catch (Throwable $e) {
+            report($e);
+            $this->addError('deleteConfirm', __('The client was not deleted completely: :e', ['e' => $e->getMessage()]));
+
+            return;
+        }
+        session()->flash('status', __(':name was deleted with all its data.', ['name' => $this->tenant->name]));
+        $this->redirectRoute('admin.tenants');
+    }
+
     public function backupNow(Backups $backups): void
     {
         $this->must('backups');
@@ -408,6 +437,7 @@ class ClientShow extends Component
             'can' => [
                 'manage' => Staff::allows($u, 'clients.manage'), 'billing' => Staff::allows($u, 'billing.view'), 'billingManage' => Staff::allows($u, 'billing.manage'),
                 'enter' => Staff::allows($u, 'enter'), 'backups' => Staff::allows($u, 'backups'), 'tickets' => Staff::allows($u, 'tickets'),
+                'delete' => Staff::allows($u, 'clients.delete'),
             ],
         ])->title($this->tenant->name)->layoutData(['back' => route('admin.tenants'), 'backLabel' => __('Clients'), 'icon' => 'building']);
     }

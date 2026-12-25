@@ -339,6 +339,36 @@
                     <div class="px-4 py-6 text-center text-muted text-[13px]">—</div>
                 @endforelse
             </section>
+
+            @if ($can['delete'])
+                <section class="card lg:col-span-2 border-debit/30">
+                    <div class="flex flex-wrap items-center justify-between gap-3 px-4 py-3">
+                        <div class="min-w-0"><div class="font-extrabold text-debit">{{ __('Delete this client') }}</div>
+                            <div class="text-[12.5px] text-muted">{{ __('Removes the client completely, with its database and all its data.') }}</div></div>
+                        <button type="button" wire:click="$set('showDelete', true)" class="btn-debit btn-sm">{!! icon('trash', 'w-4 h-4') !!} {{ __('Delete client') }}</button>
+                    </div>
+                </section>
+                <x-admin.modal show="showDelete" :title="__('Delete :name completely', ['name' => $tenant->name])">
+                    <form wire:submit="deleteClient" class="space-y-4">
+                        <p class="text-[13.5px] font-bold text-debit-ink">{{ __('This cannot be undone. Nothing is kept on the server.') }}</p>
+                        <ul class="list-disc ps-5 text-[13px] space-y-1">
+                            <li>{{ __('The database: accounts, transactions, users and settings, and the old data kept by imports') }}</li>
+                            <li>{{ __('All backups and uploaded files of this client') }}</li>
+                            <li>{{ __('Subscription, invoices, payments and support tickets') }}@if (bccomp($paidTotal ?: '0', '0', 2) > 0) — {{ __('payments of :a USD also leave your income reports', ['a' => number_format((float) $paidTotal, 2)]) }}@endif</li>
+                        </ul>
+                        <p class="text-[13px] text-muted">{{ __('If you may need the data later, first make a backup on this page and download it.') }}</p>
+                        <div>
+                            <label class="field-label" for="delete-id">{{ __('To confirm, type the client\'s id') }}: <span class="num font-extrabold text-debit" dir="ltr">{{ $tenant->id }}</span></label>
+                            <input id="delete-id" wire:model="deleteConfirm" class="input num" dir="ltr" autocomplete="off">
+                            @error('deleteConfirm')<p class="error" role="alert">{{ $message }}</p>@enderror
+                        </div>
+                        <div class="flex gap-2 justify-end">
+                            <button type="button" wire:click="$set('showDelete', false)" class="btn-light">{{ __('Cancel') }}</button>
+                            <button type="submit" class="btn-debit" wire:loading.attr="disabled" wire:target="deleteClient"><span wire:loading.remove wire:target="deleteClient">{{ __('Delete for good') }}</span><span wire:loading wire:target="deleteClient">{{ __('Working…') }}</span></button>
+                        </div>
+                    </form>
+                </x-admin.modal>
+            @endif
         </div>
     @endif
 
