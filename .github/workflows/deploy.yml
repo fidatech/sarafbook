@@ -7,6 +7,7 @@ name: deploy
 #
 # Start it by changing the file .github/deploy on main. Its first line is one of:
 #   check                      look at the account, change nothing
+#   ssl                        show the certificate of every client address, change nothing
 #   deploy demo                as deploy, and fill the demo client with fresh demo data
 #   clean <domain>          back up, then remove the old website files, folders, databases, subdomains and
 #                              cron jobs of the account (mail, SSL and SSH keys stay). Refuses unless the domain
@@ -27,7 +28,7 @@ on:
   workflow_dispatch:
     inputs:
       action:
-        description: check, clean <domain>, or deploy
+        description: check, ssl, clean <domain>, or deploy
         type: string
         default: check
 
@@ -64,9 +65,9 @@ jobs:
           [ -n "$LINE" ] || LINE=$(head -1 .github/deploy | tr -d '\r')
           ACTION=$(echo "$LINE" | awk '{print $1}')
           case "$ACTION" in
-            check|deploy) ;;
+            check|deploy|ssl) ;;
             clean) [ "$(echo "$LINE" | awk '{print $2}')" = "$DOMAIN" ] || { echo "::error::To clean, the line must be exactly: clean $DOMAIN"; exit 1; } ;;
-            *) echo "::error::The first line of .github/deploy must be check, clean $DOMAIN or deploy."; exit 1 ;;
+            *) echo "::error::The first line of .github/deploy must be check, ssl, clean $DOMAIN or deploy."; exit 1 ;;
           esac
           echo "ACTION=$ACTION" >> "$GITHUB_ENV"
           # "deploy demo": also fill the demo client with demo data again
@@ -133,6 +134,22 @@ jobs:
           echo "DOCROOT=$(v docroot)" >> "$GITHUB_ENV"
           if [ -z "$(v docroot)" ]; then echo "::error::$DOMAIN is not on this cPanel account."; exit 1; fi
           if [ "$ACTION" != check ] && [ -z "$(v php)" ]; then echo "::error::No PHP 8.3+ with bcmath on the server. Choose one in cPanel (MultiPHP / Select PHP Version)."; exit 1; fi
+
+      - name: Certificates
+        if: env.ACTION == 'ssl'
+        run: |
+          ssh server "DOMAIN='$DOMAIN' PHP='$REMOTE_PHP' bash -s" <<'SH' | tee -a report.txt
+          P() { "$PHP" -r "$1"; }
+          echo "Time on the server: $(date)"
+          for d in $(uapi --output=json DomainInfo list_domains | P '$d = json_decode(stream_get_contents(STDIN), true)["result"]["data"] ?? []; echo implode(" ", array_merge([$d["main_domain"] ?? ""], $d["sub_domains"] ?? []));'); do
+            cert=$(echo | timeout 15 openssl s_client -connect 127.0.0.1:443 -servername "$d" 2>/dev/null | openssl x509 -noout -issuer -startdate -enddate -ext subjectAltName 2>/dev/null | tr '\n' ' ')
+            echo "$d | DNS $(dig +short A "$d" @1.1.1.1 | tr '\n' ' ')| $(curl -sS -o /dev/null -w 'https %{http_code}' --max-time 15 "https://$d/login" 2>&1 | tr '\n' ' ')| $cert"
+          done
+          echo "Name server answers: $(for n in $(dig +short NS "$DOMAIN" @1.1.1.1); do echo "$n=$(dig +short A "kochaimsp.$DOMAIN" "@$n" | tr '\n' ' ')"; done)"
+          for f in is_autossl_check_in_progress get_autossl_problems get_autossl_excluded_domains; do
+            echo "$f: $(uapi --output=json SSL $f 2>&1 | P '$r = json_decode(stream_get_contents(STDIN), true)["result"] ?? []; echo json_encode(["data" => $r["data"] ?? null, "errors" => $r["errors"] ?? null], JSON_UNESCAPED_SLASHES);' | cut -c1-4000)"
+          done
+          SH
 
       - name: Clean the account (backup first)
         if: env.ACTION == 'clean'
