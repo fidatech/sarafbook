@@ -140,6 +140,30 @@ jobs:
         run: |
           ssh server "cd ~/$APP_DIR && '$REMOTE_PHP' artisan atlas:ssl --check" | tee -a report.txt || true
 
+      - name: Import error
+        if: env.ACTION == 'check'
+        run: |
+          ssh server "PHP='$REMOTE_PHP' APP_DIR='$APP_DIR' bash -s" <<'SH' | tee -a report.txt
+          cd "$HOME/$APP_DIR"
+          echo "== start"; date
+          ls -la storage/logs | awk '{print $5,$6,$7,$8,$9}'
+          f=$(ls -t storage/logs/*.log | head -1)
+          n=$(grep -n 'PermissionDoesNotExist\|no permission named' $f | tail -1 | cut -d: -f1)
+          grep -c 'no permission named' $f
+          [ -n "$n" ] && tail -n +$n $f | head -45 | sed "s#$PWD/##g" | cut -c1-230
+          grep -E 'CACHE_STORE|CACHE_PREFIX|^DB_CONN|QUEUE_CONN' .env
+          cat > /tmp/d.php <<'P'
+          <?php require getcwd()."/vendor/autoload.php"; $a=require getcwd()."/bootstrap/app.php"; $a->make(Illuminate\Contracts\Console\Kernel::class)->bootstrap();
+          foreach (App\Models\TenantImport::latest("id")->limit(6)->get() as $r) echo "import $r->id status=$r->status size=$r->file_size start=$r->started_at end=$r->finished_at err=", substr((string)$r->error,0,160), "\n";
+          foreach (App\Models\Tenant::all() as $t) { $k="spatie.permission.cache.".$t->id; $c=cache()->get($k); $n=count($c["permissions"]??[]);
+            $db=$t->database()->getName(); $q=fn($d,$x)=>DB::select("select count(*) c from `$d`.$x")[0]->c;
+            echo "tenant perms=",$q($db,"permissions")," roles=",$q($db,"roles")," links=",$q($db,"role_has_permissions")," cached=",$c===null?"none":$n," users=",$q($db,"users")," created=",$t->created_at,"\n"; }
+          echo "store ",get_class(cache()->getStore())," ",config("cache.default")," env ",app()->environment(),"\n";
+          P
+          "$PHP" /tmp/d.php; rm -f /tmp/d.php
+          ps -u $(whoami) -o pid,etimes,args | grep -E 'queue|schedule' | grep -v grep | cut -c1-150
+          SH
+
       - name: Clean the account (backup first)
         if: env.ACTION == 'clean'
         run: |
