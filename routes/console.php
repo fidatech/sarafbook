@@ -18,6 +18,9 @@ Schedule::command('atlas:notify-subscriptions')->dailyAt('08:30');
 Schedule::command('queue:work --stop-when-empty --timeout=3600 --max-time=3500 --tries=1')
     ->everyMinute()->withoutOverlapping(60)->runInBackground();
 
+// Every client address opens as secure: checked each hour, and repaired when its certificate is missing or ending.
+Schedule::command('atlas:ssl')->hourly()->withoutOverlapping(30)->runInBackground();
+
 // One automatic copy of every client's database each night, keeping the last few (Settings → backups kept).
 Artisan::command('atlas:backups', function () {
     foreach (app(Backups::class)->nightly() as $id => $result) {
