@@ -7,7 +7,13 @@ use App\Models\Currency;
 use App\Models\Tenant;
 use App\Models\User;
 use App\Services\Ledger\Statement;
+use App\Services\Tenancy\TenantSetup;
+use Illuminate\Cache\Events\KeyForgetFailed;
+use Illuminate\Cache\Events\KeyForgotten;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Event;
+use Spatie\Permission\PermissionRegistrar;
 use Tests\TestCase;
 
 /**
@@ -43,6 +49,38 @@ class LegacyImportTest extends TestCase
             DB::statement("DROP DATABASE `{$row->n}`");
         }
         parent::tearDown();
+    }
+
+    /** The client's live site stays open during an import and fills the shared permission cache again whenever it is emptied. */
+    public function test_an_open_live_site_does_not_disturb_the_import(): void
+    {
+        $options = ['tenant' => self::TENANT, 'file' => base_path('tests/Fixtures/legacy-sample.sql')];
+        $this->artisan('atlas:import-legacy', $options + ['--create' => 'PHPUnit fixture'])->assertSuccessful();
+        $tenant = Tenant::find(self::TENANT);
+        $key = 'spatie.permission.cache.'.self::TENANT;
+        $live = $tenant->run(function () use ($key) {
+            app(PermissionRegistrar::class)->getPermissions();
+
+            return Cache::get($key);
+        });
+        $this->assertCount(count(TenantSetup::PERMISSIONS), $live['permissions']);
+
+        $this->travel(5)->seconds();   // the kept copy of the old data is named after the second
+        // emptied by the migrations, then by the setup of the roles: a page of the live site opened just after each
+        $visits = 0;
+        Event::listen(function (KeyForgotten|KeyForgetFailed $e) use ($key, $live, &$visits) {
+            if ($e->key === $key && $visits < 2) {
+                $visits++;
+                Cache::put($key, $live, 3600);
+            }
+        });
+        $this->artisan('atlas:import-legacy', $options)->expectsOutputToContain('Every check passed.')->assertSuccessful();
+
+        $visits = 2;
+        $tenant->run(function () {
+            $this->assertSame(count(TenantSetup::PERMISSIONS), DB::table('permissions')->count());
+            $this->assertTrue(User::where('legacy_id', 1)->first()->can('accounts.view'));
+        });
     }
 
     public function test_sample_dump_imports_with_every_check_passing(): void

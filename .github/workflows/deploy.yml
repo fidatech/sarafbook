@@ -302,6 +302,7 @@ jobs:
           grep -q '^APP_KEY=$' .env && "$PHP" artisan key:generate --force
           "$PHP" artisan migrate --force
           "$PHP" artisan tenants:migrate
+          "$PHP" artisan tenants:run permission:cache-reset >/dev/null
           login="$HOME/atlas-admin-login.txt"
           if [ ! -f "$login" ]; then
             pw=$("$PHP" -r 'echo substr(str_replace(["+","/","="], "", base64_encode(random_bytes(18))), 0, 16);')
