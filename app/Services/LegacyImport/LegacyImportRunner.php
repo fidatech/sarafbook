@@ -7,7 +7,9 @@ use App\Models\TenantImport;
 use App\Tenancy\Databases;
 use Illuminate\Database\Connection;
 use Illuminate\Support\Facades\Artisan;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
+use Spatie\Permission\PermissionRegistrar;
 use Throwable;
 
 /**
@@ -86,6 +88,10 @@ class LegacyImportRunner
                 tenancy()->initialize($tenant);
                 config(['database.connections.tenant.database' => $work]);
                 DB::purge('tenant');
+                // a permission cache of its own: the live site goes on working on the live database meanwhile
+                config(['permission.cache.key' => 'spatie.permission.cache.import.'.$work]);
+                app(PermissionRegistrar::class)->initializeCache();
+                app(PermissionRegistrar::class)->forgetCachedPermissions();
                 $this->say('Preparing a fresh database');
                 Artisan::call('migrate', ['--database' => 'tenant', '--path' => database_path('migrations/tenant'), '--realpath' => true, '--force' => true]);
                 $report = (new LegacyImporter($options))->onProgress(fn ($m) => $this->say($m))->run();
@@ -100,6 +106,7 @@ class LegacyImportRunner
 
             $this->say('Switching the client to the imported data');
             $report['previous_data_kept_in'] = $this->swap($central, $live, $work);
+            $this->forgetCache($tenant, $work);
             $record->update(['status' => 'succeeded', 'report' => $report, 'finished_at' => now()]);
         } catch (ImportFailed $e) {
             $record->update(['status' => 'failed', 'error' => $e->getMessage(), 'report' => $e->report ?: null, 'finished_at' => now()]);
@@ -109,6 +116,14 @@ class LegacyImportRunner
         }
 
         return $record->fresh();
+    }
+
+    /** What the live site remembers of the old data: permissions with their ids, and the number of waiting hawalas. */
+    private function forgetCache(Tenant $tenant, string $work): void
+    {
+        foreach (['spatie.permission.cache.'.$tenant->id, 'spatie.permission.cache.import.'.$work, "tenant:{$tenant->id}:pending_in"] as $key) {
+            Cache::forget($key);
+        }
     }
 
     /**

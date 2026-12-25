@@ -109,13 +109,16 @@ class TenantSetup
     {
         app(PermissionRegistrar::class)->forgetCachedPermissions();
 
-        foreach (self::PERMISSIONS as $name) {
-            Permission::findOrCreate($name, 'web');
-        }
+        // Asked from the database itself, not from the permission cache: during an import the client's live site
+        // may fill that cache again at any moment with the rows of another database.
+        $all = collect(self::PERMISSIONS)->mapWithKeys(fn (string $name) => [
+            $name => Permission::query()->firstOrCreate(['name' => $name, 'guard_name' => 'web']),
+        ]);
         foreach (self::ROLES as $role => $perms) {
-            $r = Role::findOrCreate($role, 'web');
-            $r->syncPermissions($perms === '*' ? self::PERMISSIONS : $perms);
+            Role::query()->firstOrCreate(['name' => $role, 'guard_name' => 'web'])
+                ->syncPermissions(($perms === '*' ? $all : $all->only($perms))->values()->all());
         }
+        app(PermissionRegistrar::class)->forgetCachedPermissions();
     }
 
     public function currencies(): void
