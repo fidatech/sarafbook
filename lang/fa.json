@@ -1,4 +1,13 @@
 {
+    "The file is empty.": "فایل خالی است.",
+    "The file is larger than :s.": "فایل بزرگتر از :s است.",
+    "The file could not be saved on the server.": "فایل در سرور ذخیره نشد.",
+    "The file is here. It will be read and checked in a moment…": "فایل رسید. تا چند لحظه دیگر خوانده و بررسی می‌شود…",
+    "Reading and checking the file…": "فایل خوانده و بررسی می‌شود…",
+    "Checking the file…": "بررسی فایل…",
+    "You were signed out. Open this page again and sign in.": "از سیستم خارج شده‌اید. این صفحه را دوباره باز کنید و داخل شوید.",
+    "The connection was lost. Press the button again; the upload goes on from where it stopped.": "ارتباط انترنت قطع شد. دکمه را دوباره فشار دهید؛ بارگذاری از همان جا ادامه پیدا می‌کند.",
+    "Uploading… keep this page open": "در حال بارگذاری… این صفحه را باز نگه دارید",
     "\"Ends soon\" warning (days)": "هشدار «به‌زودی ختم می‌شود» (روز)",
     "30 days": "۳۰ روز",
     "7 days": "۷ روز",

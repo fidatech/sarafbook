@@ -416,3 +416,51 @@ document.addEventListener('alpine:init', () => {
         clear() { this.value = ''; this.open = false; },
     }));
 });
+
+// The SQL file of the old system is sent in small pieces: no upload limit of the server is met, and when the line breaks
+// only one piece is sent again. After several failures it stops, and the button goes on from the same place.
+document.addEventListener('alpine:init', () => {
+    window.Alpine.data('importUpload', ({ url, token, max, piece, text }) => ({
+        file: null, name: '', busy: false, sent: 0, error: '', id: '',
+        get percent() { return this.file ? Math.floor((this.sent / this.file.size) * 100) : 0; },
+        pick(file) {
+            this.file = null; this.name = file?.name || ''; this.sent = 0; this.error = '';
+            if (!file) return;
+            if (!/\.(sql|txt)$/i.test(file.name)) this.error = text.type;
+            else if (!file.size) this.error = text.empty;
+            else if (file.size > max) this.error = text.large;
+            else {
+                this.file = file;
+                const b = crypto.getRandomValues(new Uint8Array(16)); b[6] = (b[6] & 15) | 64; b[8] = (b[8] & 63) | 128;
+                this.id = [...b].map((x) => x.toString(16).padStart(2, '0')).join('').replace(/^(.{8})(.{4})(.{4})(.{4})/, '$1-$2-$3-$4-');
+            }
+        },
+        async send() {
+            if (this.busy || !this.file) return;
+            this.busy = true; this.error = '';
+            let failures = 0;
+            while (this.busy) {
+                const form = new FormData();
+                form.append('upload', this.id); form.append('name', this.file.name); form.append('size', this.file.size); form.append('offset', this.sent);
+                form.append('piece', this.file.slice(this.sent, this.sent + piece), 'piece');
+                let status = 0, answer = {};
+                try {
+                    const r = await fetch(url, { method: 'POST', body: form, headers: { 'X-CSRF-TOKEN': token, Accept: 'application/json' }, signal: AbortSignal.timeout?.(180000) });
+                    status = r.status;
+                    answer = await r.json().catch(() => ({}));
+                } catch (e) { /* the line: tried again below */ }
+                if (status === 200 && answer.url) { this.sent = this.file.size; location.href = answer.url; return; }
+                if ((status === 200 || status === 409) && Number.isInteger(answer.received)) {
+                    failures = status === 200 ? 0 : failures + 1;
+                    this.sent = answer.received;
+                    if (failures < 6) continue;
+                }
+                if (status === 401 || status === 419) this.error = text.session;
+                else if (status === 422 || status === 403) this.error = answer.message || text.line;
+                else if (++failures < 6) { await new Promise((ok) => setTimeout(ok, Math.min(1000 * 2 ** failures, 15000))); continue; }
+                else this.error = answer.message && status < 500 ? answer.message : text.line;
+                this.busy = false;
+            }
+        },
+    }));
+});

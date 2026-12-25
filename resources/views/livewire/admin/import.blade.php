@@ -1,7 +1,15 @@
-<div class="max-w-[980px] space-y-4" @if ($rec && in_array($rec->status, ['queued', 'importing'], true)) wire:poll.3s @endif>
+<div class="max-w-[980px] space-y-4" @if ($rec && in_array($rec->status, ['uploaded', 'queued', 'importing'], true)) wire:poll.3s @endif>
     @if (! $rec)
-        <form method="POST" action="{{ route('admin.import.upload', $tenant) }}" enctype="multipart/form-data" class="card p-5 space-y-4" x-data="{ busy: false, name: '' }" @submit="busy = true">
-            @csrf
+        <form class="card p-5 space-y-4" wire:ignore @submit.prevent="send()" x-data="importUpload(@js([
+            'url' => route('admin.import.upload', $tenant), 'token' => csrf_token(), 'max' => $maxBytes, 'piece' => $piece,
+            'text' => [
+                'type' => __('Choose the .sql file exported from the old system.'),
+                'large' => __('The file is larger than :s.', ['s' => $maxUpload]),
+                'empty' => __('The file is empty.'),
+                'session' => __('You were signed out. Open this page again and sign in.'),
+                'line' => __('The connection was lost. Press the button again; the upload goes on from where it stopped.'),
+            ],
+        ]))">
             <div class="flex items-start gap-3">
                 <x-tone-icon icon="upload" tone="brand" />
                 <div>
@@ -13,10 +21,14 @@
                 {!! icon('file', 'w-8 h-8 text-muted') !!}
                 <span class="font-bold" x-text="name || '{{ __('Choose .sql file') }}'"></span>
                 <span class="text-[12px] text-muted">{{ __('Largest file the server accepts: :s', ['s' => $maxUpload]) }}</span>
-                <input type="file" name="file" accept=".sql,.txt" class="sr-only" required @change="name = $event.target.files[0]?.name">
+                <input type="file" name="file" accept=".sql,.txt" class="sr-only" required :disabled="busy" @change="pick($event.target.files[0])">
             </label>
-            @error('file')<p class="error">{{ $message }}</p>@enderror
-            <button class="btn-brand" :disabled="busy"><span x-show="!busy">{{ __('Upload and check') }}</span><span x-cloak x-show="busy">{{ __('Uploading and checking… this can take a minute') }}</span></button>
+            <div x-cloak x-show="busy || percent > 0" class="space-y-1.5">
+                <div class="h-2.5 rounded-full bg-chip overflow-hidden"><div class="h-full bg-brand rounded-full transition-all" :style="`width:${percent}%`"></div></div>
+                <div class="text-[12.5px] text-muted num" dir="ltr" x-text="`${percent}% · ${(sent / 1048576).toFixed(1)} / ${((file?.size || 0) / 1048576).toFixed(1)} MB`"></div>
+            </div>
+            <p x-cloak x-show="error" class="error" role="alert" x-text="error"></p>
+            <button class="btn-brand" :disabled="busy || !file"><span x-show="!busy">{{ __('Upload and check') }}</span><span x-cloak x-show="busy">{{ __('Uploading… keep this page open') }}</span></button>
         </form>
     @endif
 
@@ -37,10 +49,10 @@
             <div class="card p-4 bg-debit-soft border-[#F2CDB8] text-debit-ink text-[14px] font-semibold">{{ $rec->error }}</div>
         @endif
 
-        @if (in_array($rec->status, ['queued', 'importing'], true))
+        @if (in_array($rec->status, ['uploaded', 'queued', 'importing'], true))
             <div class="card p-5 flex items-center gap-3">
                 <svg class="w-6 h-6 animate-spin text-brand" viewBox="0 0 24 24" fill="none"><circle cx="12" cy="12" r="9" stroke="currentColor" stroke-width="3" opacity=".25"/><path d="M21 12a9 9 0 0 0-9-9" stroke="currentColor" stroke-width="3" stroke-linecap="round"/></svg>
-                <div><div class="font-bold">{{ __('Importing…') }}</div><div class="text-[13px] text-muted">{{ $progress }}</div></div>
+                <div><div class="font-bold">{{ $rec->status === 'uploaded' ? __('Checking the file…') : __('Importing…') }}</div><div class="text-[13px] text-muted">{{ $progress }}</div></div>
             </div>
         @endif
 
