@@ -9,6 +9,7 @@ class Staff
 {
     public const ROLES = ['owner' => 'Owner', 'sales' => 'Sales', 'accountant' => 'Accountant', 'support' => 'Support'];
 
+    /** Not listed under a role: only the owner has them (e.g. clients.delete). */
     public const ABILITIES = [
         'owner' => ['*'],
         'sales' => ['dashboard', 'clients.view', 'clients.manage', 'billing.view', 'announcements'],

@@ -14,6 +14,8 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Route;
 use Spatie\Permission\Middleware\PermissionMiddleware;
 use Spatie\Permission\Middleware\RoleMiddleware;
+use Stancl\Tenancy\Exceptions\TenantCouldNotBeIdentifiedOnDomainException;
+use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
 
 return Application::configure(basePath: dirname(__DIR__))
     ->withRouting(
@@ -46,5 +48,6 @@ return Application::configure(basePath: dirname(__DIR__))
         $middleware->redirectUsersTo(fn ($request) => tenancy()->initialized ? route('dashboard') : ($request->is('reseller*') ? route('reseller.home') : route('admin.home')));
     })
     ->withExceptions(function (Exceptions $exceptions): void {
-        //
+        // an address of no client (never made, or deleted): "not found", not a server error
+        $exceptions->map(TenantCouldNotBeIdentifiedOnDomainException::class, fn ($e) => new NotFoundHttpException('No company at this address.', $e));
     })->create();

@@ -108,6 +108,7 @@
             @isset($actions)<div data-page-actions class="flex items-center gap-2 flex-wrap">{{ $actions }}</div>@endisset
         </div>
         @if (session('ok'))<div class="mb-4 px-4 py-3 rounded-[12px] bg-credit-soft text-credit-ink font-semibold text-[14px]">{{ session('ok') }}</div>@endif
+        @if (session('status'))<div role="status" class="mb-4 px-4 py-3 rounded-[12px] bg-credit-soft text-credit-ink font-semibold text-[14px]">{{ session('status') }}</div>@endif
         @if (session('error'))<div class="mb-4 px-4 py-3 rounded-[12px] bg-debit-soft text-debit-ink font-semibold text-[14px]">{{ session('error') }}</div>@endif
         {{ $slot }}
     </main>

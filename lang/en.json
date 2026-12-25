@@ -20,6 +20,7 @@
     "act.backup.restored": "Restored a backup",
     "act.client.activated": "Activated the client",
     "act.client.created": "Added a client",
+    "act.client.deleted": "Deleted a client with all its data",
     "act.client.entered": "Opened the client as owner",
     "act.client.password": "Changed a user's password",
     "act.client.previewed": "Looked inside a client",
