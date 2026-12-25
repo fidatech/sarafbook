@@ -138,21 +138,7 @@ jobs:
       - name: Certificates
         if: env.ACTION == 'ssl'
         run: |
-          ssh server "DOMAIN='$DOMAIN' APP_DIR='$APP_DIR' PHP='$REMOTE_PHP' bash -s" <<'SH' | tee -a report.txt
-          P() { "$PHP" -r "$1"; }
-          echo "Time on the server: $(date)"
-          for d in $(uapi --output=json DomainInfo list_domains | P '$d = json_decode(stream_get_contents(STDIN), true)["result"]["data"] ?? []; echo implode(" ", array_merge([$d["main_domain"] ?? ""], $d["sub_domains"] ?? []));'); do
-            cert=$(echo | timeout 15 openssl s_client -connect "$d:443" -servername "$d" 2>/dev/null | openssl x509 -noout -issuer -startdate -enddate -ext subjectAltName 2>/dev/null | tr '\n' ' ')
-            echo "$d | DNS $(dig +short A "$d" @1.1.1.1 | tr '\n' ' ')| $(curl -sS -o /dev/null -w 'https %{http_code}' --max-time 15 "https://$d/login" 2>&1 | tr '\n' ' ')| $cert"
-          done
-          (cd "$HOME/$APP_DIR" && "$PHP" artisan tinker --execute='foreach (\Stancl\Tenancy\Database\Models\Domain::all() as $d) echo "Address made: ", $d->domain, " ", $d->created_at->utc(), " UTC\n";' 2>&1 | head -40)
-          echo "Name server answers: $(for n in $(dig +short NS "$DOMAIN" @1.1.1.1); do echo "$n=$(dig +short A "kochaimsp.$DOMAIN" "@$n" | tr '\n' ' ')"; done)"
-          echo "AutoSSL settings: $(uapi --output=json SSL get_autossl_metadata 2>&1 | cut -c1-600) | feature: $(uapi --output=json Features has_feature name=autossl | cut -c1-300)"
-          echo "Zone: $(uapi --output=json DNS parse_zone zone="$DOMAIN" | P '$r = json_decode(stream_get_contents(STDIN), true)["result"] ?? []; foreach ($r["data"] ?? [] as $x) if (($x["type"] ?? "") === "record") echo base64_decode($x["dname_b64"]), " ", $x["record_type"], " ", $x["ttl"], "; "; echo implode(" ", (array) ($r["errors"] ?? []));' | cut -c1-2500)"
-          for f in is_autossl_check_in_progress get_autossl_problems get_autossl_excluded_domains; do
-            echo "$f: $(uapi --output=json SSL $f 2>&1 | P '$r = json_decode(stream_get_contents(STDIN), true)["result"] ?? []; echo json_encode(["data" => $r["data"] ?? null, "errors" => $r["errors"] ?? null], JSON_UNESCAPED_SLASHES);' | cut -c1-4000)"
-          done
-          SH
+          ssh server "cd ~/$APP_DIR && '$REMOTE_PHP' artisan atlas:ssl --check" | tee -a report.txt || true
 
       - name: Clean the account (backup first)
         if: env.ACTION == 'clean'
@@ -339,6 +325,28 @@ jobs:
           "$PHP" artisan up
           echo "Deployed $("$PHP" artisan --version), commit $SHA"
           SH
+
+      # *.<domain> is one address of the account with one certificate, so a new client is secure from its first second.
+      # Only used once a made-up address really answers with a good certificate; if not, each client gets its own subdomain.
+      - name: One secure address for every new client
+        if: env.ACTION == 'deploy'
+        run: |
+          ssh server "PHP='$REMOTE_PHP' APP_DIR='$APP_DIR' DOMAIN='$DOMAIN' bash -s" <<'SH' | tee -a report.txt
+          cd "$HOME/$APP_DIR"
+          if ! uapi --output=json DomainInfo list_domains | grep -qF "\"*.$DOMAIN\""; then
+            uapi --output=json SubDomain addsubdomain domain='*' rootdomain="$DOMAIN" dir="$APP_DIR/public" \
+              | "$PHP" -r '$r = json_decode(stream_get_contents(STDIN), true)["result"] ?? []; echo "Wildcard address: ", (int) ($r["status"] ?? 0) === 1 ? "made" : "not made: ".implode(" ", (array) ($r["errors"] ?? ["no answer"])), "\n";'
+            "$PHP" artisan atlas:ssl "*.$DOMAIN" | grep -v '^Secure' || true
+          fi
+          SH
+          WILDCARD=false
+          for i in $(seq 1 12); do
+            name="check$RANDOM$i"
+            if curl -s -o /dev/null --max-time 15 "https://$name.$DOMAIN/up"; then WILDCARD=true; break; fi
+            sleep 10
+          done
+          echo "New addresses secure at once (wildcard): $WILDCARD" | tee -a report.txt
+          ssh server "cd ~/$APP_DIR && { grep -q '^CPANEL_WILDCARD=' .env || echo 'CPANEL_WILDCARD=false' >> .env; } && sed -i 's/^CPANEL_WILDCARD=.*/CPANEL_WILDCARD=$WILDCARD/' .env && '$REMOTE_PHP' artisan config:cache >/dev/null && { '$REMOTE_PHP' artisan atlas:ssl || true; }" | tee -a report.txt
 
       - name: Does it answer?
         if: env.ACTION == 'deploy'
