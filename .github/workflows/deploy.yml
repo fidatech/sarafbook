@@ -7,6 +7,7 @@ name: deploy
 #
 # Start it by changing the file .github/deploy on main. Its first line is one of:
 #   check                      look at the account, change nothing
+#   ssl                        show the certificate of every client address, change nothing
 #   deploy demo                as deploy, and fill the demo client with fresh demo data
 #   clean <domain>          back up, then remove the old website files, folders, databases, subdomains and
 #                              cron jobs of the account (mail, SSL and SSH keys stay). Refuses unless the domain
@@ -27,7 +28,7 @@ on:
   workflow_dispatch:
     inputs:
       action:
-        description: check, clean <domain>, or deploy
+        description: check, ssl, clean <domain>, or deploy
         type: string
         default: check
 
@@ -64,9 +65,9 @@ jobs:
           [ -n "$LINE" ] || LINE=$(head -1 .github/deploy | tr -d '\r')
           ACTION=$(echo "$LINE" | awk '{print $1}')
           case "$ACTION" in
-            check|deploy) ;;
+            check|deploy|ssl) ;;
             clean) [ "$(echo "$LINE" | awk '{print $2}')" = "$DOMAIN" ] || { echo "::error::To clean, the line must be exactly: clean $DOMAIN"; exit 1; } ;;
-            *) echo "::error::The first line of .github/deploy must be check, clean $DOMAIN or deploy."; exit 1 ;;
+            *) echo "::error::The first line of .github/deploy must be check, ssl, clean $DOMAIN or deploy."; exit 1 ;;
           esac
           echo "ACTION=$ACTION" >> "$GITHUB_ENV"
           # "deploy demo": also fill the demo client with demo data again
@@ -133,6 +134,11 @@ jobs:
           echo "DOCROOT=$(v docroot)" >> "$GITHUB_ENV"
           if [ -z "$(v docroot)" ]; then echo "::error::$DOMAIN is not on this cPanel account."; exit 1; fi
           if [ "$ACTION" != check ] && [ -z "$(v php)" ]; then echo "::error::No PHP 8.3+ with bcmath on the server. Choose one in cPanel (MultiPHP / Select PHP Version)."; exit 1; fi
+
+      - name: Certificates
+        if: env.ACTION == 'ssl'
+        run: |
+          ssh server "cd ~/$APP_DIR && '$REMOTE_PHP' artisan atlas:ssl --check" | tee -a report.txt || true
 
       - name: Clean the account (backup first)
         if: env.ACTION == 'clean'
@@ -319,6 +325,28 @@ jobs:
           "$PHP" artisan up
           echo "Deployed $("$PHP" artisan --version), commit $SHA"
           SH
+
+      # *.<domain> is one address of the account with one certificate, so a new client is secure from its first second.
+      # Only used once a made-up address really answers with a good certificate; if not, each client gets its own subdomain.
+      - name: One secure address for every new client
+        if: env.ACTION == 'deploy'
+        run: |
+          ssh server "PHP='$REMOTE_PHP' APP_DIR='$APP_DIR' DOMAIN='$DOMAIN' bash -s" <<'SH' | tee -a report.txt
+          cd "$HOME/$APP_DIR"
+          if ! uapi --output=json DomainInfo list_domains | grep -qF "\"*.$DOMAIN\""; then
+            uapi --output=json SubDomain addsubdomain domain='*' rootdomain="$DOMAIN" dir="$APP_DIR/public" \
+              | "$PHP" -r '$r = json_decode(stream_get_contents(STDIN), true)["result"] ?? []; echo "Wildcard address: ", (int) ($r["status"] ?? 0) === 1 ? "made" : "not made: ".implode(" ", (array) ($r["errors"] ?? ["no answer"])), "\n";'
+            "$PHP" artisan atlas:ssl "*.$DOMAIN" | grep -v '^Secure' || true
+          fi
+          SH
+          WILDCARD=false
+          for i in $(seq 1 12); do
+            name="check$RANDOM$i"
+            if curl -s -o /dev/null --max-time 15 "https://$name.$DOMAIN/up"; then WILDCARD=true; break; fi
+            sleep 10
+          done
+          echo "New addresses secure at once (wildcard): $WILDCARD" | tee -a report.txt
+          ssh server "cd ~/$APP_DIR && { grep -q '^CPANEL_WILDCARD=' .env || echo 'CPANEL_WILDCARD=false' >> .env; } && sed -i 's/^CPANEL_WILDCARD=.*/CPANEL_WILDCARD=$WILDCARD/' .env && '$REMOTE_PHP' artisan config:cache >/dev/null && { '$REMOTE_PHP' artisan atlas:ssl || true; }" | tee -a report.txt
 
       - name: Does it answer?
         if: env.ACTION == 'deploy'
