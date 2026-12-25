@@ -32,6 +32,7 @@ class RunLegacyImport implements ShouldQueue
 
     public function handle(LegacyImportRunner $runner): void
     {
+        ini_set('memory_limit', '1024M');   // the command line often has only 128 MB
         $record = TenantImport::query()->findOrFail($this->importId);
         $tenant = Tenant::query()->findOrFail($record->tenant_id);
         $key = "import:{$record->id}:progress";

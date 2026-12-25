@@ -1,4 +1,13 @@
 {
+    "The file is empty.": "فایل خالي دی.",
+    "The file is larger than :s.": "فایل له :s لوی دی.",
+    "The file could not be saved on the server.": "فایل په سرور کې خوندي نه شو.",
+    "The file is here. It will be read and checked in a moment…": "فایل راورسېد. څو شېبې وروسته لوستل او ازمویل کېږي…",
+    "Reading and checking the file…": "فایل لوستل او ازمویل کېږي…",
+    "Checking the file…": "د فایل ازموینه…",
+    "You were signed out. Open this page again and sign in.": "له سیستم څخه وتلي یاست. دا پاڼه بیا پرانیزئ او ننوځئ.",
+    "The connection was lost. Press the button again; the upload goes on from where it stopped.": "انټرنیټ پرې شو. تڼۍ بیا کېکاږئ؛ پورته کول له هماغه ځایه دوام کوي.",
+    "Uploading… keep this page open": "پورته کېږي… دا پاڼه خلاصه وساتئ",
     "\"Ends soon\" warning (days)": "د «ژر پای ته رسي» خبرداری (ورځې)",
     "30 days": "۳۰ ورځې",
     "7 days": "۷ ورځې",

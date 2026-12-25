@@ -2,6 +2,7 @@
 
 namespace App\Livewire\Admin;
 
+use App\Http\Controllers\Admin\ImportController;
 use App\Jobs\RunLegacyImport;
 use App\Models\Tenant;
 use App\Models\TenantImport;
@@ -11,7 +12,7 @@ use Livewire\Attributes\Url;
 use Livewire\Component;
 
 /**
- * Old-system import: upload the SQL file (a plain form post), read the pre-check,
+ * Old-system import: upload the SQL file (in pieces, see importUpload in app.js), read the pre-check,
  * confirm currencies and rates, start the import and watch it reconcile.
  */
 #[Layout('layouts::admin')]
@@ -33,7 +34,13 @@ class Import extends Component
     public function mount(Tenant $tenant): void
     {
         $this->tenant = $tenant;
-        if ($rec = $this->record()) {
+        $this->fillCurrencies($this->record());
+    }
+
+    /** The currencies found by the check, once it is done (it runs in the background while this page waits). */
+    private function fillCurrencies(?TenantImport $rec): void
+    {
+        if ($rec && $this->codes === []) {
             foreach ($rec->precheck['currencies'] ?? [] as $c) {
                 $this->codes[$c['legacy_id']] = (string) ($c['code'] ?? '');
                 $this->rates[$c['legacy_id']] = (string) ($c['rate_ok'] ? $c['rate'] : ($c['suggested_rate'] ?? ''));
@@ -78,11 +85,14 @@ class Import extends Component
     public function render()
     {
         $rec = $this->record();
+        $this->fillCurrencies($rec);
 
         return view('livewire.admin.import', [
             'rec' => $rec,
             'progress' => $rec ? Cache::get("import:{$rec->id}:progress") : null,
-            'maxUpload' => ini_get('upload_max_filesize'),
+            'maxUpload' => ImportController::MAX_MB.' MB',
+            'maxBytes' => ImportController::MAX_MB * 1048576,
+            'piece' => ImportController::PIECE,
         ])->title(__('Import old system').' · '.$this->tenant->name)->layoutData(['back' => route('admin.clients.show', $this->tenant)]);
     }
 }
